@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Prueba de sprites y escenas</title>
+<style>body{background:#FFF6E3;font-family:sans-serif;margin:16px}img{image-rendering:pixelated;margin:4px;vertical-align:bottom}.g{background:#8CCB6E;display:inline-block;padding:8px}</style></head>
+<body><div id="s" class="g"></div><div id="i"></div><div id="sc"></div>
+<script type="module">
+import { spriteURL, DEFAULT_LOOKS, randomLook } from '../js/pixel/sprites.js';
+import { iconURL, heartURL, TYPES } from '../js/pixel/icons.js';
+import { sceneURL } from '../js/pixel/scenes.js';
+const looks = [DEFAULT_LOOKS.a, DEFAULT_LOOKS.b, {kind:'perro',fur:'#E2A65E'}, {kind:'gato',fur:'#3A2E2E'}, ...Array.from({length:6},()=>randomLook())];
+for (const l of looks) { const im = new Image(); im.src = spriteURL(l, 6); document.getElementById('s').append(im); }
+for (const n of ['cena','copas','cine','naturaleza','viaje','musica','casa','deporte','mapa','diario','pandilla','mision','engranaje']) { const im = new Image(); im.src = iconURL(n,4); document.getElementById('i').append(im); }
+const cast = [looks[4], DEFAULT_LOOKS.a, DEFAULT_LOOKS.b, looks[5]];
+const moments = ['mañana','tarde','noche'];
+TYPES.forEach(([t], k) => { const im = new Image(); im.src = sceneURL({type:t, moment: moments[k%3], cast, coupleIdx:1}, 3); document.getElementById('sc').append(im); });
+</script></body></html>
