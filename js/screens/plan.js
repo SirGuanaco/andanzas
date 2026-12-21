@@ -20,24 +20,22 @@ export function openPlan(id) {
       return [
         h('div.scenebox', h('img.px', { src: sceneURL({ type: p.type, moment: p.moment, ...store.sceneCast(p) }, 3), alt: `Escena: ${typeName(p.type)}` })),
         h('div.stack', { style: { padding: '16px' } },
-          !done ? h('span.chip', { style: { background: 'var(--yellow)' } }, icon('mision', 16), 'Misión pendiente') : null,
           h('h1', { style: { fontSize: '27px' } }, p.title),
           h('div.facts',
             h('span.chip', null, icon(p.type, 16), typeName(p.type)),
-            h('span.chip', null, fmtDate(p.date) + (p.date ? ' · ' + momentName(p.moment).toLowerCase() : ''))),
+            h('span.chip', null, fmtDate(p.date, { year: !!p.date && p.date.slice(0, 4) !== store.today().slice(0, 4) }) + (p.date ? ' · ' + momentName(p.moment).toLowerCase() : ''))),
           place ? h('button.item.panel', { type: 'button', onClick: () => { closeAllSheets(); setTimeout(async () => { if (!(await nav.map.focusPlace(place.id))) toast('Este sitio queda fuera de vuestro mapa'); }, 200); } },
             icon('mapa', 32),
-            h('div.grow', h('div.t', null, place.name), h('div.s', null, place.address || 'Ver en el mapa')),
+            h('div.grow', h('div.t', null, place.name), h('div.s', null, place.address || '')),
             h('span', { 'aria-hidden': 'true' }, '→')) : null,
-          h('p.label', { style: { marginTop: '20px' } }, done ? 'Quiénes fuisteis' : 'Quiénes vais'),
-          h('div.castrow', who.map((x) => h('button.who', { type: 'button', style: { border: 0, background: 'none', padding: 0 }, onClick: () => nav.openPerson(x.id) }, sprite(x.look, 48), x.name))),
-          done && p.rating ? h('div', null, h('p.label', { style: { margin: '18px 0 4px' } }, 'Qué tal fue'), hearts(p.rating, { big: true })) : null,
-          p.note ? h('div', null, h('p.label', { style: { margin: '18px 0 6px' } }, done ? 'Para recordar' : 'Notas'), h('div.note', null, p.note)) : null,
+          h('div.castrow', { style: { marginTop: '14px' } }, who.map((x) => h('button.who', { type: 'button', style: { border: 0, background: 'none', padding: 0 }, onClick: () => nav.openPerson(x.id) }, sprite(x.look, 48), x.name))),
+          done && p.rating ? hearts(p.rating, { big: true }) : null,
+          p.note ? h('div.note', null, p.note) : null,
           h('div.row.wrap', { style: { marginTop: '24px' } },
             h('button.btn.small', { type: 'button', onClick: () => nav.addPlan({ plan: p }) }, 'Editar'),
             done ? h('button.btn.small', { type: 'button', onClick: () => nav.addPlan({ plan: p, again: true }) }, 'Volver a ir') : null,
             h('button.btn.small.danger', { type: 'button', onClick: async () => {
-              if (await confirmDialog({ title: '¿Borrar este plan?', text: `«${p.title}» desaparecerá del diario y del mapa. No se puede deshacer.`, yes: 'Borrar', danger: true })) {
+              if (await confirmDialog({ title: '¿Borrar este plan?', text: `«${p.title}»`, yes: 'Borrar', danger: true })) {
                 store.deletePlan(id); sheet.close(); toast('Plan borrado');
               }
             } }, 'Borrar'))),

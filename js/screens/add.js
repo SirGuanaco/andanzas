@@ -29,9 +29,7 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
   const sheet = openSheet({
     title: editing ? 'Editar plan' : mission ? 'Nueva misión' : 'Apuntar un plan',
     render: () => [
-      h('div.row', { style: { marginBottom: '14px' } },
-        h('div.progress', { 'aria-label': `Paso ${step + 1} de 4` }, [0, 1, 2, 3].map((i) => h('i' + (i <= step ? '.on' : '')))),
-        h('span.label.muted', null, `${step + 1}/4`)),
+      h('div.progress', { 'aria-label': `Paso ${step + 1} de 4`, style: { marginBottom: '14px' } }, [0, 1, 2, 3].map((i) => h('i' + (i <= step ? '.on' : '')))),
       h('h2', { style: { marginBottom: '14px' } }, STEPS[step][future() ? 1 : 0]),
       [stepWhere, stepWhen, stepWho, stepWhat][step](),
     ],
@@ -55,7 +53,7 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
       if (search.q.length < 2) return;
       search.busy = true; search.error = ''; sheet.refresh();
       try { search.results = await searchPlaces(search.q + (frame ? '' : ''), frame); }
-      catch { search.results = null; search.error = 'No hemos podido buscar. ¿Hay conexión?'; }
+      catch { search.results = null; search.error = 'Sin conexión'; }
       search.busy = false; sheet.refresh();
     };
     const choose = (p) => { place = { ...p }; delete place.id; const ex = mine.find((m) => Math.abs(m.lat - p.lat) < 0.00015 && Math.abs(m.lon - p.lon) < 0.00015); if (ex) place = { ...ex }; search.results = null; sheet.refresh(); };
@@ -73,18 +71,17 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
       place ? h('div.chosen.panel',
         icon('mapa', 36),
         h('div.grow',
-          h('label.field', null, h('span.label', null, 'Nombre del sitio'),
-            h('input.input', { value: place.name, placeholder: 'Ej.: La terraza de siempre', maxlength: 60, onInput: (e) => { place.name = e.target.value; sheet.refreshFoot(); } })),
+          h('input.input', { value: place.name, placeholder: 'Nombre del sitio', 'aria-label': 'Nombre del sitio', maxlength: 60, onInput: (e) => { place.name = e.target.value; sheet.refreshFoot(); } }),
           h('p.muted', { style: { fontSize: '14px', marginTop: '6px' } }, place.address || ''),
-          frame && !inFrame(frame, place.lat, place.lon) ? h('p', { style: { fontSize: '14px', color: 'var(--red)' } }, 'Queda fuera de vuestro mapa: se guardará en el diario, pero no saldrá en el mapa.') : null),
+          frame && !inFrame(frame, place.lat, place.lon) ? h('span.chip', { style: { marginTop: '6px', background: 'var(--pink)' } }, 'Fuera del mapa') : null),
         h('button.btn.small', { type: 'button', 'aria-label': 'Quitar sitio', onClick: () => { place = null; sheet.refresh(); } }, '×')) : null,
       h('form.row', { onSubmit: doSearch, role: 'search' },
-        h('input.input.grow', { ref: (el) => (input = el), value: search.q, placeholder: 'Busca un bar, un parque, una calle…', 'aria-label': 'Buscar sitio', enterkeyhint: 'search' }),
+        h('input.input.grow', { ref: (el) => (input = el), value: search.q, placeholder: 'Buscar', 'aria-label': 'Buscar sitio', enterkeyhint: 'search' }),
         h('button.btn.icon', { type: 'submit', 'aria-label': 'Buscar', disabled: search.busy }, search.busy ? '…' : 'Ir')),
       search.error ? h('p', { style: { color: 'var(--red)' } }, search.error) : null,
       search.results ? (search.results.length
         ? h('div.results', search.results.map((r) => h('button', { type: 'button', onClick: () => choose(r) }, h('div.t', null, r.name), h('div.s', null, r.address))))
-        : h('p.muted', null, 'No hemos encontrado nada. Prueba con otras palabras o elígelo en el mapa.')) : null,
+        : h('p.muted', null, 'Sin resultados')) : null,
       h('button.btn.block', { type: 'button', onClick: pickOnMap }, icon('mapa', 24), 'Elegir en el mapa'),
       mine.length ? h('div',
         h('p.label.muted', { style: { margin: '18px 0 8px' } }, 'Vuestros sitios'),
@@ -96,16 +93,13 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
   function stepWhen() {
     const set = (v) => { d.date = v; sheet.refresh(); };
     return h('div.stack',
-      h('label.field', null, h('span.label', null, 'Fecha'),
-        h('input.input', { type: 'date', value: d.date || '', onChange: (e) => set(e.target.value || null) })),
+      h('input.input', { type: 'date', 'aria-label': 'Fecha', value: d.date || '', onChange: (e) => set(e.target.value || null) }),
       h('div.seg',
         h('button.toggle', { type: 'button', 'aria-pressed': String(d.date === store.today()), onClick: () => set(store.today()) }, 'Hoy'),
         h('button.toggle', { type: 'button', 'aria-pressed': String(d.date === yesterday()), onClick: () => set(yesterday()) }, 'Ayer'),
         h('button.toggle', { type: 'button', 'aria-pressed': String(!d.date), onClick: () => set(null) }, 'Algún día')),
-      h('div', null,
-        h('p.label', { style: { margin: '18px 0 8px' } }, 'Momento del día'),
-        h('div.seg', MOMENTS.map(([k, n]) => h('button.toggle', { type: 'button', 'aria-pressed': String(d.moment === k), onClick: () => { d.moment = k; sheet.refresh(); } }, n)))),
-      future() ? h('p.panel', { style: { padding: '10px 12px', background: 'var(--yellow)', marginTop: '18px' } }, icon('mision', 20), ' Aún no ha pasado: se guardará como misión. Cuando lo hagáis, marcadla como hecha y pasará a ser un recuerdo.') : null,
+      h('div.seg', { style: { marginTop: '22px' } }, MOMENTS.map(([k, n]) => h('button.toggle', { type: 'button', 'aria-pressed': String(d.moment === k), onClick: () => { d.moment = k; sheet.refresh(); } }, n))),
+      future() ? h('span.chip', { style: { background: 'var(--yellow)', marginTop: '22px' } }, icon('mision', 16), 'Misión') : null,
     );
   }
 
@@ -122,23 +116,19 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
         couple.map((p) => h('div.person.locked', { title: 'Siempre' }, sprite(p.look, 48), h('span', null, p.name))),
         gang.map((p) => h('button.person', { type: 'button', 'aria-pressed': String(d.people.includes(p.id)), onClick: () => toggle(p.id) }, sprite(p.look, 48), h('span', null, p.name))),
         h('button.person.add', { type: 'button', 'aria-label': 'Nuevo personaje', onClick: () => nav.editPerson({ onSaved: (id) => { if (!d.people.includes(id)) d.people.push(id); sheet.refresh(); } }) }, '+')),
-      !gang.length ? h('p.muted', { style: { marginTop: '12px' } }, 'Si fuisteis solos, pulsa «Siguiente». Si vino alguien, créalo con «+» y quedará en vuestra pandilla.') : null,
     );
   }
 
   // ------------------------------------------------------------ 4. what
   function stepWhat() {
-    const auto = d.type && place ? `${typeName(d.type)} en ${place.name}` : 'Ponle un título';
+    const auto = d.type && place ? `${typeName(d.type)} en ${place.name}` : 'Título';
     return h('div.stack',
       h('div.scenebox.panel', { style: { borderBottom: '3px solid var(--ink)' } },
         h('img.px', { src: sceneURL({ type: d.type || 'copas', moment: d.moment, ...store.sceneCast(d) }, 3), alt: 'Vista previa del recuerdo' })),
       h('div.types', TYPES.map(([k, n]) => h('button.type', { type: 'button', 'aria-pressed': String(d.type === k), onClick: () => { d.type = k; sheet.refresh(); } }, h('img.px', { src: iconURL(k, 4), alt: '' }), n))),
-      h('label.field', null, h('span.label', null, 'Título'),
-        h('input.input', { value: d.title, placeholder: auto, maxlength: 80, onInput: (e) => { d.title = e.target.value; } })),
-      !future() ? h('div', null, h('span.label', { style: { display: 'block', marginBottom: '4px' } }, '¿Qué tal fue?'),
-        hearts(d.rating, { big: true, onSet: (n) => { d.rating = n; sheet.refresh(); } })) : null,
-      h('label.field', null, h('span.label', null, future() ? 'Notas' : 'Algo para recordar'),
-        h('textarea.input', { placeholder: future() ? 'Reservar antes, llevar chaqueta…' : 'Lo que pedisteis, lo que os reísteis…', maxlength: 2000, onInput: (e) => { d.note = e.target.value; } }, d.note)),
+      h('input.input', { value: d.title, placeholder: auto, 'aria-label': 'Título', maxlength: 80, onInput: (e) => { d.title = e.target.value; } }),
+      !future() ? hearts(d.rating, { big: true, onSet: (n) => { d.rating = n; sheet.refresh(); } }) : null,
+      h('textarea.input', { placeholder: 'Notas', 'aria-label': 'Notas', maxlength: 2000, onInput: (e) => { d.note = e.target.value; } }, d.note),
     );
   }
 

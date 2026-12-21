@@ -9,4 +9,7 @@ export const nav = {
   editPerson: (opts) => {},
   openPlace: (id) => {},
   openSettings: () => {},
+  andanzas: () => [],      // your Andanzas (live list)
+  switchAndanza: (id) => {},
+  newAndanza: () => {},
 };

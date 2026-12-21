@@ -31,10 +31,7 @@ export function missionsScreen() {
         } }, '¡Hecho!'));
     })) : h('div.empty',
       icon('mision', 48),
-      h('h3', { style: { marginTop: '12px' } }, 'Planes por hacer'),
-      h('p', null, 'Apuntad aquí lo que os apetece hacer. Saldrá en el mapa con un «!» y, cuando lo hagáis, pasará a ser un recuerdo.'),
       h('div.seg', { style: { justifyContent: 'center', margin: '0 0 18px' } }, IDEAS.map((t) => h('span.chip', null, t))),
       h('button.btn.primary', { type: 'button', onClick: () => nav.addPlan({ mission: true }) }, '+ Primera misión')),
-    list.length && done ? h('p.muted.center', { style: { marginTop: '22px', fontSize: '15px' } }, `Lleváis ${done} ${done === 1 ? 'plan hecho' : 'planes hechos'}.`) : null,
   );
 }

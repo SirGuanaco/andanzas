@@ -1,7 +1,9 @@
-// Ajustes: city, home, backup (export / import), reset.
+// Ajustes: your code, your Andanzas, city and home, a downloadable copy.
 import * as store from '../store.js';
-import { h, icon, openSheet, toast, confirmDialog, closeAllSheets } from '../ui.js';
+import * as cloud from '../cloud.js';
+import { h, icon, sprite, openSheet, toast, confirmDialog, closeAllSheets } from '../ui.js';
 import { nav } from '../nav.js';
+import { heartURL } from '../pixel/icons.js';
 import { chooseCity } from './onboarding.js';
 
 export function openSettings() {
@@ -9,44 +11,47 @@ export function openSettings() {
     title: 'Ajustes',
     render: () => {
       const s = store.get();
-      const nPlans = Object.keys(s.plans).length;
+      const me = cloud.myProfile();
+      const list = nav.andanzas();
       return h('div.stack',
+        me ? h('section.panel.codecard',
+          h('p.label.muted', null, 'Tu código'),
+          h('div.code', null, cloud.showCode(me.code)),
+          h('button.btn.small', { type: 'button', onClick: async () => { try { await navigator.clipboard.writeText(me.code); toast('Copiado'); } catch { toast(cloud.showCode(me.code)); } } }, 'Copiar')) : null,
+
         h('section.panel', { style: { padding: '14px' } },
-          h('p.label.muted', null, 'Vuestra ciudad'),
-          h('h3', { style: { margin: '4px 0 2px' } }, s.city.name),
-          h('p.muted', { style: { fontSize: '15px' } }, s.city.source === 'osm' ? 'Dibujada con datos de OpenStreetMap.' : 'Mapa de ejemplo.'),
-          h('div.row.wrap', { style: { marginTop: '12px' } },
+          h('p.label.muted', null, list.length > 1 ? 'Vuestras Andanzas' : 'Andanza'),
+          h('div.list', { style: { marginTop: '8px' } }, list.map((a) => {
+            const other = a.members.find((x) => x !== s.me);
+            const p = a.profiles?.[other] || {};
+            return h('button.item' + (a.id === s.aid ? '.panel' : ''), { type: 'button', style: { width: '100%' }, onClick: () => a.id !== s.aid && nav.switchAndanza(a.id) },
+              p.look ? sprite(p.look, 40) : null, h('div.grow', h('div.t', null, p.name || '…'), h('div.s', null, a.city?.name || '')),
+              a.id === s.aid ? h('img.px', { src: heartURL(true, 2), width: 18, height: 16, alt: '' }) : null);
+          })),
+          h('button.btn.small', { type: 'button', style: { marginTop: '10px' }, onClick: () => { sheet.close(); setTimeout(() => nav.newAndanza(), 220); } }, '+ Nueva Andanza')),
+
+        h('section.panel', { style: { padding: '14px' } },
+          h('p.label.muted', null, s.city?.name || ''),
+          h('div.row.wrap', { style: { marginTop: '10px' } },
             h('button.btn.small', { type: 'button', onClick: async () => {
               sheet.close();
               await new Promise((r) => setTimeout(r, 220));
               nav.go('mapa');
-              const ll = await nav.map.pick('Mueve el mapa hasta vuestra casa y pulsa Aquí.');
-              if (ll) { store.update((st) => { st.home = { lat: ll[0], lon: ll[1] }; }); toast('Casa movida'); }
-            } }, icon('casa', 20), 'Mover vuestra casa'),
+              const ll = await nav.map.pick('Pulsa Aquí');
+              if (ll) { store.setHome(ll[0], ll[1]); toast('Casa movida'); }
+            } }, icon('casa', 20), 'Mover casa'),
             h('button.btn.small', { type: 'button', onClick: changeCity }, 'Cambiar de ciudad'))),
-        h('section.panel', { style: { padding: '14px' } },
-          h('p.label.muted', null, 'Copia de seguridad'),
-          h('p', { style: { margin: '6px 0 12px', fontSize: '16px' } }, 'Todo se guarda en este navegador. Descargad una copia de vez en cuando; también sirve para pasar el mapa al móvil del otro.'),
-          h('div.row.wrap',
-            h('button.btn.small.yes', { type: 'button', onClick: exportFile }, 'Descargar copia'),
-            h('label.btn.small', null, 'Cargar copia', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onChange: importFile })))),
-        h('section.panel', { style: { padding: '14px' } },
-          h('p.label.muted', null, 'Pronto'),
-          h('p', { style: { marginTop: '6px', fontSize: '16px' } }, 'Mapa compartido en tiempo real entre los dos móviles, fotos en los recuerdos, sellos y mapa del mundo para los viajes.')),
-        h('button.btn.small.danger', { type: 'button', onClick: async () => {
-          if (await confirmDialog({ title: '¿Borrar todo?', text: `Se borrarán ${nPlans} planes, la pandilla y el mapa de este navegador. No se puede deshacer. Descargad antes una copia si la queréis.`, yes: 'Borrar todo', danger: true })) {
-            store.reset(); location.reload();
-          }
-        } }, 'Borrar todo'),
-        h('p.muted.center', { style: { fontSize: '13px', marginTop: '20px' } }, 'Andanzas v1 · Datos del mapa: colaboradores de OpenStreetMap (ODbL) · Búsqueda: Nominatim'),
+
+        h('button.btn.small', { type: 'button', onClick: exportFile }, 'Descargar copia'),
+        h('p.muted.center', { style: { fontSize: '13px', marginTop: '20px' } }, 'Mapa: © colaboradores de OpenStreetMap (ODbL)'),
       );
     },
   });
+  sheet.onClose = store.subscribe(() => sheet.refresh());
   return sheet;
 }
 
 function exportFile() {
-  const s = store.get();
   const names = store.couplePeople().map((p) => p.name).join('-').toLowerCase().normalize('NFD').replace(/[^a-z-]/g, '');
   const blob = new Blob([store.exportData()], { type: 'application/json' });
   const a = document.createElement('a');
@@ -54,32 +59,11 @@ function exportFile() {
   a.download = `andanzas-${names || 'copia'}-${store.today()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast('Copia descargada');
-}
-
-async function importFile(e) {
-  const f = e.target.files[0];
-  if (!f) return;
-  try {
-    const text = await f.text();
-    const data = JSON.parse(text);
-    const n = Object.keys(data.plans || {}).length;
-    if (!(await confirmDialog({ title: '¿Cargar esta copia?', text: `Tiene ${n} planes. Sustituirá lo que hay ahora en este navegador.`, yes: 'Cargar' }))) return;
-    store.importData(data);
-    location.reload();
-  } catch (err) {
-    toast('Ese archivo no es una copia de Andanzas');
-  }
 }
 
 async function changeCity() {
-  if (!(await confirmDialog({ title: '¿Cambiar de ciudad?', text: 'Se dibujará un mapa nuevo. Vuestros planes no se borran; los que queden fuera del nuevo mapa seguirán en el diario.', yes: 'Elegir ciudad' }))) return;
+  if (!(await confirmDialog({ title: '¿Cambiar de ciudad?', text: '', yes: 'Cambiar' }))) return;
   closeAllSheets();
   const city = await chooseCity({ canCancel: true });
-  if (city) {
-    store.update((s) => { s.city = city; s.home = { lat: city.lat, lon: city.lon }; });
-    location.reload();
-  }
+  if (city) store.setCity(city);
 }
-
-export { exportFile, importFile };

@@ -43,7 +43,7 @@ export function diaryScreen() {
     all.length ? h('div.filters', { role: 'toolbar', 'aria-label': 'Filtros' },
       TYPES.filter(([k]) => used.has(k)).map(([k, n]) => h('button.toggle', { type: 'button', 'aria-pressed': String(filter.type === k), onClick: () => { filter.type = filter.type === k ? null : k; rerender(); } }, icon(k, 20), n)),
       people.map((g) => h('button.toggle', { type: 'button', 'aria-pressed': String(filter.person === g.id), onClick: () => { filter.person = filter.person === g.id ? null : g.id; rerender(); } }, h('img.px', { src: spriteURL(g.look, 2), alt: '' }), g.name))) : null,
-    !all.length ? empty() : !list.length ? h('p.empty.muted', null, 'Nada con estos filtros.') : null,
+    !all.length ? empty() : !list.length ? h('p.empty.muted', null, '—') : null,
     groups.map((g) => [
       h('p.label.month.muted', null, g.key ? monthLabel(g.key + '-01') : 'Sin fecha'),
       h('div.list', g.items.map(memoryRow)),
@@ -55,7 +55,5 @@ function empty() {
   const couple = store.couplePeople();
   return h('div.empty',
     h('div.row', { style: { justifyContent: 'center', gap: '0' } }, couple.map((p) => sprite(p.look, 48))),
-    h('h3', null, 'El diario está en blanco'),
-    h('p', null, 'Cada plan que apuntéis aparecerá aquí, con su escena, quién vino y qué tal fue.'),
-    h('button.btn.primary', { type: 'button', onClick: () => nav.addPlan({}) }, '+ Apuntar el primero'));
+    h('button.btn.primary', { type: 'button', style: { marginTop: '18px' }, onClick: () => nav.addPlan({}) }, '+ Primer plan'));
 }

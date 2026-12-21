@@ -1,100 +1,172 @@
-// First run: welcome → who you are → your city (drawn from OpenStreetMap).
+// First run: welcome → who you are → your code / your partner's code → the Andanza's city.
 import * as store from '../store.js';
-import { h, app, sprite, toast } from '../ui.js';
+import * as cloud from '../cloud.js';
+import { h, app, sprite, toast, fmtDate } from '../ui.js';
 import { editPerson } from './gang.js';
 import { searchCities, buildCityMap } from '../map/osm.js';
 import { demoCity } from '../map/demo.js';
 import { heartURL } from '../pixel/icons.js';
-import { spriteURL } from '../pixel/sprites.js';
+import { spriteURL, randomLook, DEFAULT_LOOKS } from '../pixel/sprites.js';
 
-function overlay() {
-  const el = h('div.screen.full', { style: { zIndex: 30, background: 'var(--paper)' } });
+function overlay(z = 30) {
+  const el = h('div.screen.full', { style: { zIndex: z, background: 'var(--paper)' } });
   app().append(el);
   return el;
 }
 
-export function startOnboarding() {
+export function loadingScreen(text = '') {
+  const el = overlay(50);
+  el.append(h('div.loading', h('img.px', { src: heartURL(true, 5), width: 45, height: 40, alt: '', style: { animation: 'float 1.6s ease-in-out infinite' } }), text ? h('p.muted', null, text) : null));
+  return el;
+}
+
+// ---------------------------------------------------------------- welcome
+export function welcome() {
   return new Promise((resolve) => {
     const root = overlay();
-    let step = 'welcome';
-    const unsub = store.subscribe(() => step === 'couple' && render());
-    const d = { names: null, since: store.get().couple?.since || '' };
+    root.append(h('div.welcome',
+      h('h1.logo', null, 'Andanzas'),
+      h('div.hero', h('img.px.h', { src: heartURL(true, 5), alt: '' }), sprite(DEFAULT_LOOKS.a, 128, ''), sprite(DEFAULT_LOOKS.b, 128, '')),
+      h('div.ground', h('button.btn.primary.block', { type: 'button', onClick: () => { root.remove(); resolve(); } }, 'Empezar'))));
+  });
+}
 
+// ---------------------------------------------------------------- who are you
+export function whoAreYou() {
+  return new Promise((resolve) => {
+    const root = overlay();
+    const d = { name: '', look: randomLook('persona') };
+    let busy = false;
     function render() {
-      root.replaceChildren(step === 'welcome' ? welcome() : couple());
+      let input;
+      root.replaceChildren(h('div.pad.stack.who',
+        h('h1', null, '¿Quién eres?'),
+        h('div.preview', h('img.px', { src: spriteURL(d.look, 8), alt: '' })),
+        h('div.row',
+          h('button.btn.grow', { type: 'button', onClick: () => { d.look = randomLook('persona'); render(); } }, 'Azar'),
+          h('button.btn.grow', { type: 'button', onClick: () => editPerson({ draft: { ...d }, onSaved: (x) => { d.name = x.name || d.name; d.look = x.look; render(); } }) }, 'Aspecto')),
+        h('input.input', { ref: (el) => (input = el), value: d.name, placeholder: 'Tu nombre', 'aria-label': 'Tu nombre', maxlength: 24, autocomplete: 'given-name', style: { textAlign: 'center', fontSize: '22px' }, onInput: (e) => { d.name = e.target.value; } }),
+        h('button.btn.yes.block', { type: 'button', disabled: busy, style: { marginTop: '10px' }, onClick: async () => {
+          if (!d.name.trim()) { toast('Pon tu nombre'); input.focus(); return; }
+          busy = true; render();
+          try { const p = await cloud.createProfile({ name: d.name.trim(), look: d.look }); root.remove(); resolve(p); }
+          catch (e) { console.warn(e); busy = false; render(); toast('Sin conexión'); }
+        } }, busy ? '…' : 'Siguiente')));
     }
-
-    function welcome() {
-      const look = store.defaultCouple();
-      return h('div.welcome',
-        h('div',
-          h('p.label', null, 'Diario de planes en pareja'),
-          h('h1.logo', { style: { marginTop: '10px' } }, 'Andanzas'),
-          h('p', { style: { marginTop: '16px', fontSize: '19px', maxWidth: '300px' } }, 'Apuntad cada plan que hacéis y vuestra ciudad se irá llenando de recuerdos, con todos los que estuvieron.')),
-        h('div.hero', h('img.px.h', { src: heartURL(true, 5), alt: '' }), sprite(look.lookA, 128, ''), sprite(look.lookB, 128, '')),
-        h('div.ground.stack',
-          h('button.btn.primary.block', { type: 'button', onClick: () => { if (!store.get().couple) store.setupCouple(store.defaultCouple()); step = 'couple'; render(); } }, 'Empezar'),
-          h('label.btn.ghost.block', null, 'Ya tengo una copia', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onChange: async (e) => {
-            try { store.importData(await e.target.files[0].text()); location.reload(); } catch { toast('Ese archivo no es una copia de Andanzas'); }
-          } }))));
-    }
-
-    function couple() {
-      const people = store.couplePeople();
-      if (!d.names) d.names = people.map((p) => p.name);
-      return h('div.pad.stack',
-        h('p.label.muted', null, 'Paso 1 de 2'),
-        h('h1', null, '¿Quiénes sois?'),
-        h('p.muted', null, 'Seréis los protagonistas de todos los recuerdos. Podéis cambiar vuestro aspecto cuando queráis.'),
-        h('div.row', { style: { gap: '12px', alignItems: 'stretch' } }, people.map((p, i) => h('div.panel.grow', { style: { padding: '12px', textAlign: 'center', background: i ? '#E3ECFA' : '#FBE3E8' } },
-          h('img.px', { src: spriteURL(p.look, 4), width: 80, height: 80, alt: '' }),
-          h('input.input', { value: d.names[i], placeholder: 'Nombre', 'aria-label': `Nombre ${i + 1}`, maxlength: 24, style: { textAlign: 'center', marginTop: '8px' }, onInput: (e) => { d.names[i] = e.target.value; } }),
-          h('button.btn.small.block', { type: 'button', style: { marginTop: '8px' }, onClick: () => { saveNames(); editPerson({ id: p.id }); } }, 'Aspecto')))),
-        h('label.field', null, h('span.label', null, 'Juntos desde (opcional)'),
-          h('input.input', { type: 'date', value: d.since, max: store.today(), onChange: (e) => { d.since = e.target.value; } })),
-        h('button.btn.yes.block', { type: 'button', style: { marginTop: '22px' }, onClick: async () => {
-          saveNames();
-          const missing = store.couplePeople().findIndex((p) => !p.name.trim());
-          if (missing >= 0) { toast('Poned vuestros dos nombres'); root.querySelectorAll('input')[missing]?.focus(); return; }
-          const city = await chooseCity({ step: 'Paso 2 de 2' });
-          if (!city) return;
-          store.update((s) => { s.city = city; s.home = { lat: city.lat, lon: city.lon }; });
-          unsub(); root.remove(); resolve();
-        } }, 'Siguiente'));
-    }
-
-    function saveNames() {
-      const people = store.couplePeople();
-      store.update((s) => {
-        people.forEach((p, i) => { if (d.names[i]?.trim()) s.people[p.id].name = d.names[i].trim(); });
-        s.couple.since = d.since;
-      });
-    }
-
     render();
   });
 }
 
-// Search a city and draw its map. Resolves the city object, or null if cancelled.
-export function chooseCity({ step = '', canCancel = false } = {}) {
+// ---------------------------------------------------------------- your code + your partner's
+// Resolves with the id of the new Andanza (made by you or by the other person), or null if cancelled.
+export function lobby({ known = [], canCancel = false } = {}) {
   return new Promise((resolve) => {
-    const root = overlay();
-    root.style.zIndex = 45;
+    const root = overlay(canCancel ? 60 : 30);
+    const me = cloud.myProfile();
+    const st = { code: '', target: null, since: store.today(), busy: false, incoming: [], outgoing: [] };
+    const unsubs = [];
+    let finished = false;
+    const finish = (aid) => { if (finished) return; finished = true; unsubs.forEach((u) => u()); root.remove(); resolve(aid); };
+
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    unsubs.push(cloud.watchIncoming((l) => { if (!same(l, st.incoming)) { st.incoming = l; render(); } }));
+    unsubs.push(cloud.watchOutgoing((l) => { if (!same(l, st.outgoing)) { st.outgoing = l; render(); } }));
+    unsubs.push(cloud.watchAndanzas((l) => { const n = l.find((a) => !known.includes(a.id)); if (n) finish(n.id); }));
+
+    const share = async () => {
+      const text = `Mi código de Andanzas: ${cloud.showCode(me.code)}\n${location.origin + location.pathname}`;
+      if (navigator.share) { try { await navigator.share({ text }); } catch {} return; }
+      try { await navigator.clipboard.writeText(me.code); toast('Copiado'); } catch { toast(cloud.showCode(me.code)); }
+    };
+
+    const find = async (e) => {
+      e.preventDefault();
+      const c = cloud.normCode(st.code);
+      if (c.length !== 6) { toast('Son 6 letras y números'); return; }
+      if (c === me.code) { toast('Ese es tu código'); return; }
+      st.busy = true; render();
+      try { st.target = await cloud.lookupCode(c); if (!st.target) toast('No existe ese código'); }
+      catch { toast('Sin conexión'); }
+      st.busy = false; render();
+    };
+
+    const send = async () => {
+      st.busy = true; render();
+      try { await cloud.sendInvite(st.target, st.since); st.target = null; st.code = ''; }
+      catch { toast('Sin conexión'); }
+      st.busy = false; render();
+    };
+
+    function render() {
+      if (finished) return;
+      const waiting = st.outgoing.find((i) => i.status === 'pending');
+      const declined = st.outgoing.find((i) => i.status === 'declined');
+      const inv = st.incoming[0];
+      const other = inv ? { name: inv.fromName, look: inv.fromLook } : waiting ? { name: waiting.toName, look: waiting.toLook } : st.target;
+      root.replaceChildren(h('div.pad.stack.lobby',
+        canCancel ? h('button.btn.small.ghost', { type: 'button', style: { alignSelf: 'flex-start' }, onClick: () => finish(null) }, '← Volver') : null,
+        h('div.pair',
+          h('div.slot', sprite(me.look, 96, me.name), h('span', null, me.name)),
+          h('img.px.h', { src: heartURL(!!other, 4), alt: '' }),
+          h('div.slot' + (other ? '' : '.empty'), other ? [sprite(other.look, 96, other.name), h('span', null, other.name)] : [h('b', null, '?'), h('span', null, '\u00a0')])),
+
+        inv ? h('div.panel', { style: { padding: '16px', textAlign: 'center' } },
+          h('h2', null, `${inv.fromName} quiere empezar una Andanza contigo`),
+          inv.since ? h('p.muted', { style: { marginTop: '6px' } }, `Desde el ${fmtDate(inv.since)}`) : null,
+          h('div.row', { style: { marginTop: '14px' } },
+            h('button.btn.grow', { type: 'button', disabled: st.busy, onClick: () => cloud.declineInvite(inv.id).catch(() => toast('Sin conexión')) }, 'Ahora no'),
+            h('button.btn.yes.grow', { type: 'button', disabled: st.busy, onClick: async () => {
+              st.busy = true; render();
+              try { finish(await cloud.acceptInvite(inv)); } catch (e) { console.warn(e); st.busy = false; render(); toast('Sin conexión'); }
+            } }, '¡Vamos!')))
+
+        : waiting ? h('div.panel', { style: { padding: '16px', textAlign: 'center' } },
+          h('h2', null, `Esperando a ${waiting.toName}…`),
+          h('button.btn.small.ghost', { type: 'button', style: { marginTop: '10px' }, onClick: () => cloud.cancelInvite(waiting.id).catch(() => {}) }, 'Cancelar'))
+
+        : st.target ? h('div.panel', { style: { padding: '16px' } },
+          h('label.field', null, h('span.label', null, 'Desde'),
+            h('input.input', { type: 'date', value: st.since, max: store.today(), onChange: (e) => { st.since = e.target.value; } })),
+          h('div.row', { style: { marginTop: '14px' } },
+            h('button.btn', { type: 'button', 'aria-label': 'Otro código', onClick: () => { st.target = null; render(); } }, '×'),
+            h('button.btn.primary.grow', { type: 'button', disabled: st.busy, onClick: send }, 'Empezar Andanza')))
+
+        : [
+          h('div.panel.codecard',
+            h('p.label.muted', null, 'Tu código'),
+            h('div.code', null, cloud.showCode(me.code)),
+            h('button.btn.small.yes', { type: 'button', onClick: share }, navigator.share ? 'Compartir' : 'Copiar')),
+          declined ? h('p.muted.center', null, `${declined.toName}: «ahora no»`) : null,
+          h('form.row', { onSubmit: find },
+            h('input.input.grow.codeinput', { value: st.code, placeholder: 'Código de tu pareja', 'aria-label': 'Código de tu pareja', maxlength: 8, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', onInput: (e) => { st.code = e.target.value; } }),
+            h('button.btn.yes', { type: 'submit', disabled: st.busy }, st.busy ? '…' : 'Ir')),
+        ]));
+    }
+    render();
+  });
+}
+
+// ---------------------------------------------------------------- city
+// Search a city and draw its map. Resolves the city object, or null if cancelled or if
+// cancelIf() becomes true (the other person picked the city first).
+export function chooseCity({ canCancel = false, cancelIf = null } = {}) {
+  return new Promise((resolve) => {
+    const root = overlay(45);
     const st = { q: '', busy: false, results: null, error: '' };
-    const done = (v) => { root.remove(); resolve(v); };
+    let finished = false;
+    const unsub = cancelIf ? store.subscribe(() => cancelIf() && done(null)) : () => {};
+    function done(v) { if (finished) return; finished = true; unsub(); root.remove(); resolve(v); }
 
     function render() {
       let input;
       root.replaceChildren(h('div.pad.stack',
-        step ? h('p.label.muted', null, step) : null,
         h('h1', null, '¿Dónde vivís?'),
-        h('p.muted', null, 'Dibujaremos vuestra ciudad en pixel art con los datos de OpenStreetMap: calles, parques, el río, el mar…'),
         h('form.row', { role: 'search', onSubmit: async (e) => {
           e.preventDefault();
           st.q = input.value.trim();
           if (st.q.length < 2) return;
           st.busy = true; st.error = ''; render();
-          try { st.results = await searchCities(st.q); } catch { st.error = 'No hemos podido buscar. ¿Hay conexión?'; st.results = null; }
+          try { st.results = await searchCities(st.q); } catch { st.error = 'Sin conexión'; st.results = null; }
           st.busy = false; render();
         } },
           h('input.input.grow', { ref: (el) => (input = el), value: st.q, placeholder: 'Ciudad o pueblo', 'aria-label': 'Ciudad', autocomplete: 'address-level2', enterkeyhint: 'search' }),
@@ -102,33 +174,31 @@ export function chooseCity({ step = '', canCancel = false } = {}) {
         st.error ? h('p', { style: { color: 'var(--red)' } }, st.error) : null,
         st.results ? (st.results.length
           ? h('div.results', st.results.map((c) => h('button', { type: 'button', onClick: () => build(c) }, h('div.t', null, c.name), h('div.s', null, c.detail))))
-          : h('p.muted', null, 'No la encontramos. Prueba a escribirla de otra forma.')) : null,
-        h('p.muted', { style: { fontSize: '15px', marginTop: '18px' } }, 'El mapa cubre unos 2,4 × 3,6 km alrededor del centro. Más adelante habrá mapa del mundo para los viajes.'),
-        h('div.row.wrap', { style: { marginTop: '8px' } },
-          h('button.btn.ghost', { type: 'button', onClick: () => done(demoCity()) }, 'Usar un mapa de ejemplo'),
+          : h('p.muted', null, 'Sin resultados')) : null,
+        h('div.row.wrap', { style: { marginTop: '18px' } },
+          h('button.btn.ghost', { type: 'button', onClick: () => done(demoCity()) }, 'Mapa de ejemplo'),
           canCancel ? h('button.btn.ghost', { type: 'button', onClick: () => done(null) }, 'Cancelar') : null)));
       setTimeout(() => input && !st.results && input.focus(), 50);
     }
 
     async function build(c) {
       const couple = store.couplePeople();
-      const msg = h('p.muted', null, 'Preparando…');
+      const msg = h('p.muted', null, '…');
       root.replaceChildren(h('div.loading',
         h('div.row', { style: { gap: 0 } }, couple.map((p) => h('img.px', { src: spriteURL(p.look, 3), width: 48, height: 48, alt: '', style: { animation: 'hop .5s steps(2) infinite' } }))),
-        h('h2', null, `Dibujando ${c.name}`),
+        h('h2', null, c.name),
         h('div.bar', h('i')),
-        msg,
-        h('p.muted', { style: { fontSize: '14px', maxWidth: '280px' } }, 'Puede tardar hasta un minuto. Solo se hace una vez.')));
+        msg));
       try {
         const city = await buildCityMap(c.name, c.lat, c.lon, (m) => (msg.textContent = m));
         done(city);
-      } catch (e) {
+      } catch {
+        if (finished) return;
         root.replaceChildren(h('div.loading',
-          h('h2', null, 'No hemos podido dibujar el mapa'),
-          h('p.muted', null, 'El servidor de mapas está ocupado o no hay conexión. Podéis probar de nuevo o empezar con un mapa de ejemplo y cambiarlo luego en Ajustes.'),
-          h('button.btn.yes', { type: 'button', onClick: () => build(c) }, 'Probar otra vez'),
-          h('button.btn', { type: 'button', onClick: () => done({ ...demoCity(c.name, c.lat, c.lon) }) }, 'Usar mapa de ejemplo'),
-          h('button.btn.ghost', { type: 'button', onClick: render }, 'Elegir otra ciudad')));
+          h('h2', null, 'No se pudo dibujar el mapa'),
+          h('button.btn.yes', { type: 'button', onClick: () => build(c) }, 'Reintentar'),
+          h('button.btn', { type: 'button', onClick: () => done({ ...demoCity(c.name, c.lat, c.lon) }) }, 'Mapa de ejemplo'),
+          h('button.btn.ghost', { type: 'button', onClick: render }, 'Otra ciudad')));
       }
     }
 

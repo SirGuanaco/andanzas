@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+
+    // Your own profile: only you.
+    match /users/{uid} {
+      allow read, write: if signedIn() && me() == uid;
+    }
+
+    // Personal codes: anyone signed in can look up one code, nobody can list them.
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == me();
+      allow update, delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // Invitations between two people: only those two see them.
+    match /invites/{id} {
+      allow read, update, delete: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow create: if signedIn() && request.resource.data.from == me() && request.resource.data.to != me() && request.resource.data.status == 'pending';
+    }
+
+    // An Andanza and everything in it: only its two members.
+    match /andanzas/{aid} {
+      function member() {
+        return signedIn() && me() in get(/databases/$(db)/documents/andanzas/$(aid)).data.members;
+      }
+      allow read: if signedIn() && me() in resource.data.members;
+      allow update: if signedIn() && me() in resource.data.members && request.resource.data.members == resource.data.members;
+      allow create: if signedIn() && me() in request.resource.data.members && request.resource.data.members.size() == 2;
+      match /{sub}/{doc} {
+        allow read, write: if member();
+      }
+    }
+  }
+}

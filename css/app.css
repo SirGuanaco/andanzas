@@ -276,6 +276,18 @@ textarea.input { min-height: 96px; resize: vertical; line-height: 1.35; }
 .welcome .hero { display: flex; justify-content: center; align-items: flex-end; gap: 0; position: relative; }
 .welcome .hero img { width: 128px; height: 128px; }
 .welcome .hero .h { position: absolute; left: 50%; margin-left: -22px; top: -40px; width: 45px; height: 40px; animation: float 1.6s ease-in-out infinite; }
+/* who are you · your code · pairing */
+.who .preview { height: 200px; margin: 6px 0 4px; }
+.who .preview img { width: 160px; height: 160px; }
+.pair { display: flex; align-items: flex-end; justify-content: center; gap: 4px; margin: 14px 0 4px; }
+.pair .slot { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 118px; font: 600 19px var(--px); text-align: center; }
+.pair .slot img { width: 96px; height: 96px; }
+.pair .slot.empty b { width: 96px; height: 96px; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--muted); color: var(--muted); font: 700 44px var(--px); }
+.pair .h { width: 36px; height: 32px; margin-bottom: 64px; animation: float 1.6s ease-in-out infinite; }
+.codecard { padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; background: var(--cream); }
+.codecard .code { font: 700 44px/1 var(--px); letter-spacing: 6px; user-select: all; }
+.codeinput { text-transform: uppercase; letter-spacing: 3px; font-family: var(--px); }
+.codeinput::placeholder { text-transform: none; letter-spacing: 0; }
 .loading { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 18px; min-height: 100%; padding: 30px; }
 .loading img.walk { width: 96px; height: 48px; animation: hop .5s steps(2) infinite; }
 .bar { width: 220px; height: 18px; border: 3px solid var(--ink); background: var(--cream); overflow: hidden; }

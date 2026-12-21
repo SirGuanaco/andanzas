@@ -9,7 +9,9 @@ import { missionsScreen } from './screens/missions.js';
 import { openAddPlan } from './screens/add.js';
 import { openPlan, openPlace } from './screens/plan.js';
 import { openSettings } from './screens/settings.js';
-import { startOnboarding } from './screens/onboarding.js';
+import * as cloud from './cloud.js';
+import { firebaseConfig } from './firebase-config.js';
+import { welcome, whoAreYou, lobby, chooseCity, loadingScreen } from './screens/onboarding.js';
 
 const TABS = [['mapa', 'Mapa', 'mapa'], ['diario', 'Diario', 'diario'], null, ['pandilla', 'Pandilla', 'pandilla'], ['misiones', 'Misiones', 'mision']];
 const RENDER = { diario: diaryScreen, pandilla: gangScreen, misiones: missionsScreen };
@@ -59,7 +61,17 @@ function boot() {
   mapS.maybeOnThisDay();
 }
 
-Object.assign(nav, { refresh: () => renderOther(), go, addPlan: openAddPlan, openPlan, openPerson, editPerson, openPlace, openSettings });
+let andanzas = [];
+const switchAndanza = (id) => { localStorage.setItem('andanzas.aid', id); location.reload(); };
+async function newAndanza() {
+  const aid = await lobby({ known: andanzas.map((a) => a.id), canCancel: true });
+  if (aid) switchAndanza(aid);
+}
+
+Object.assign(nav, {
+  refresh: () => renderOther(), go, addPlan: openAddPlan, openPlan, openPerson, editPerson, openPlace, openSettings,
+  andanzas: () => andanzas, switchAndanza, newAndanza,
+});
 Object.defineProperty(nav, 'map', { get: () => mapS });
 
 store.subscribe(() => {
@@ -70,15 +82,48 @@ store.subscribe(() => {
   renderTabbar();
 });
 
-window.addEventListener('storage', (e) => { if (e.key === 'andanzas.v1') location.reload(); });
+function fatal(title, retry = true) {
+  app().replaceChildren(h('div.loading', h('h2', null, title), retry ? h('button.btn.yes', { type: 'button', onClick: () => location.reload() }, 'Reintentar') : null));
+}
 
 async function start() {
-  const s = store.get();
-  if (!s.couple || !s.city) {
-    await startOnboarding();
-    boot();
-    toast(`¡Bienvenidos a ${store.get().city.name}!`);
-  } else boot();
+  if (!firebaseConfig) { fatal('Falta configurar Firebase', false); return; }
+  const loader = loadingScreen();
+  try { await cloud.init(); } catch (e) { console.warn(e); fatal('Sin conexión'); return; }
+  cloud.setErrorHandler((e) => { if (e && e.code === 'permission-denied') toast('Sin permiso para guardar'); });
+  loader.remove();
+
+  if (!cloud.myProfile()) {
+    if (!cloud.me()) await welcome();
+    await whoAreYou();
+  }
+
+  let firstList;
+  const gotList = new Promise((r) => (firstList = r));
+  cloud.watchAndanzas((l) => { andanzas = l.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); firstList(); });
+  await gotList;
+
+  let aid = localStorage.getItem('andanzas.aid');
+  if (!andanzas.some((a) => a.id === aid)) aid = andanzas[0]?.id;
+  if (!aid) aid = await lobby();
+  await open(aid);
+}
+
+async function open(aid) {
+  localStorage.setItem('andanzas.aid', aid);
+  const conn = cloud.openAndanza(aid, { onMeta: store.hydrateMeta, onCol: store.hydrateCol });
+  store.attach(cloud.me(), aid, conn.sink);
+  const loader = loadingScreen();
+  await conn.loaded;
+  loader.remove();
+  let fresh = false;
+  if (!store.get().city) {
+    const city = await chooseCity({ cancelIf: () => !!store.get().city });
+    if (city && !store.get().city) store.setCity(city);
+    fresh = true;
+  }
+  boot();
+  if (fresh) toast(`¡Bienvenidos a ${store.get().city.name}!`);
 }
 
 start();
