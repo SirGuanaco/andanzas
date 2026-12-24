@@ -102,7 +102,7 @@ js/screens/           cada pantalla
 dev/                  servidor local, datos de ejemplo, páginas de prueba, generador de los números
 ```
 
-Al añadir un archivo hay que ponerlo en la lista de `sw.js` y subir su versión.
+**Al publicar cambios hay que subir la versión de `sw.js`** (`andanzas-v4` → `v5`…): los móviles abren la copia guardada y solo bajan archivos nuevos cuando cambia. Un archivo nuevo va además en su lista. En el ordenador ese modo está apagado; se prueba con `?sw`.
 
 ## Próximo
 

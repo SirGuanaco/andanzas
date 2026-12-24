@@ -1,6 +1,7 @@
-// Offline support: app files network-first (so updates arrive), fonts and the Firebase SDK cache-first,
-// map APIs and Firestore never cached here (Firestore keeps its own offline copy).
-const CACHE = 'andanzas-v3';
+// Offline support. The whole app is kept on the phone and served from there, so it opens at once and without
+// a connection. RAISE THE VERSION ON EVERY PUBLISH: that is what makes phones fetch the new files.
+// Map APIs and Firestore are never kept here (Firestore has its own offline copy).
+const CACHE = 'andanzas-v4';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'fonts/cifras-400.ttf', 'fonts/cifras-700.ttf', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/album.js', 'js/clean.js', 'js/cloud.js', 'js/firebase-config.js', 'js/main.js', 'js/map/demo.js',
@@ -15,27 +16,40 @@ const SHELL = [
   'js/studio/studio.js', 'js/ui.js', 'js/world/land.js', 'js/world/world.js',
 ];
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
-});
+// Same version as in js/cloud.js.
+const SDK = ['app', 'auth', 'firestore'].map((m) => `https://www.gstatic.com/firebasejs/12.6.0/firebase-${m}.js`);
+const FONTS = 'https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Silkscreen&display=swap';
+const LAST = { ignoreVary: true };
+
+// The app must open without a connection right after the first visit, so its libraries and letters are kept too.
+async function install() {
+  const c = await caches.open(CACHE);
+  await c.addAll([...SHELL.map((u) => new Request(u, { cache: 'reload' })), ...SDK]);        // skip the browser's own cache: no mixing versions
+  try {
+    const r = await fetch(FONTS), css = await r.clone().text();
+    await c.put(FONTS, r);
+    const latin = [...css.matchAll(/\/\* latin(?:-ext)? \*\/[^}]*?url\(([^)]+)\)/g)].map((m) => m[1]);
+    await c.addAll([...new Set(latin)]);
+  } catch { /* it falls back to a system font */ }
+}
+self.addEventListener('install', (e) => e.waitUntil(install().then(() => self.skipWaiting())));
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
-  const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  const sdk = url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/');
-  if (sdk || url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com')) {
-    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {
-      const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r;
-    })));
-    return;
-  }
-  if (url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then((r) => {
-    if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+  const url = new URL(e.request.url), here = url.origin === location.origin;
+  const lib = url.href.startsWith('https://www.gstatic.com/firebasejs/') || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+  if (!here && !lib) return;
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE);
+    const page = here && e.request.mode === 'navigate' && url.pathname === new URL('./', location).pathname;
+    const hit = await c.match(page ? 'index.html' : url.href, LAST);
+    if (hit) return hit;
+    const r = await fetch(e.request);
+    if (lib && r.ok) c.put(url.href, r.clone());
     return r;
-  }).catch(() => caches.match(e.request).then((hit) => hit || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
+  })());
 });

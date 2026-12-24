@@ -1,6 +1,6 @@
 // Boot, tabs and wiring between screens.
 import * as store from './store.js';
-import { h, app, icon, toast } from './ui.js';
+import { h, app, icon, toast, topSheet } from './ui.js';
 import { nav } from './nav.js';
 import { createMapScreen } from './screens/map.js';
 import { diaryScreen } from './screens/diary.js';
@@ -151,6 +151,10 @@ async function open(aid) {
 
 start();
 
-if ('serviceWorker' in navigator && location.hostname !== '127.0.0.1') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+// Not on localhost, where files change all the time (add ?sw to try it there).
+if ('serviceWorker' in navigator && (!['localhost', '127.0.0.1'].includes(location.hostname) || /[?&]sw\b/.test(location.search))) {
+  const had = !!navigator.serviceWorker.controller, t0 = Date.now();
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  // A new version arrived just as the app was opening: start again with it. Otherwise it waits for the next time.
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && Date.now() - t0 < 8000 && !topSheet()) location.reload(); });
 }

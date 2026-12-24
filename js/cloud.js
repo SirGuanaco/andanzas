@@ -29,7 +29,11 @@ export async function init() {
   } catch { db = F.getFirestore(app); }
   await auth.authStateReady();
   if (me()) {
-    try { const s = await F.getDoc(F.doc(db, 'users', me())); profile = s.exists() ? s.data() : null; } catch { profile = null; }
+    const ref = F.doc(db, 'users', me());
+    let s = null;
+    try { s = await F.getDocFromCache(ref); } catch { /* not kept on this phone yet */ }
+    if (!s?.exists()) s = await F.getDoc(ref);        // without a connection this throws: better "sin conexión" than asking who you are again
+    profile = s.exists() ? s.data() : null;
   }
 }
 
