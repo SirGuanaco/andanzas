@@ -1,6 +1,6 @@
 // Pixel editor for your own objects.
 import * as store from '../store.js';
-import { h, openSheet, toast, confirmDialog } from '../ui.js';
+import { h, icon, openSheet, toast, confirmDialog } from '../ui.js';
 import { INK, canvas } from '../pixel/core.js';
 import { PX_CHARS, propCanvas } from '../scene/props.js';
 import { trim, fromCanvas } from './pixelate.js';
@@ -8,7 +8,7 @@ import { sfx } from '../sound.js';
 
 export const GAME_PAL = ['#2A1F2D', '#4A3B4C', '#8E8AA0', '#C9C2D8', '#FFFFFF', '#FFF6E3', '#F3D9A8', '#D9A45E', '#B57B4E', '#8A5A3C', '#5E3A2A', '#F6CFB4', '#D99A78', '#7A2A2A', '#B8443D', '#E05A4F', '#F27BA0', '#F9C0D0', '#F09A4A', '#F7CF4A', '#FBE79A', '#A6DB82', '#6BB05A', '#3E8E57', '#23583F', '#3FA39A', '#8CDCCB', '#BDE6FA', '#4FB8E8', '#5B7FD0', '#3A4A8A', '#8E6CC8', '#C9A8E8'];
 export const LAYER_NAMES = [['floor', 'Suelo'], ['top', 'Mesa'], ['wall', 'Pared'], ['rug', 'Alfombra'], ['hang', 'Techo']];
-const TOOLS = [['lapiz', '✎', 'Lápiz'], ['goma', '⌫', 'Goma'], ['cubo', '◧', 'Rellenar'], ['gota', '◉', 'Coger color'], ['mover', '✥', 'Mover']];
+const TOOLS = [['lapiz', 'taller', 'Lápiz'], ['goma', 'goma', 'Goma'], ['cubo', 'cubo', 'Rellenar'], ['gota', 'gota', 'Coger color'], ['mover', 'mover', 'Mover']];
 const SIZES = [16, 24, 32, 48];
 
 const place = (o, n) => {   // centres pixels in an n×n grid
@@ -68,10 +68,10 @@ export function openDraw({ item = null, from = null, onSaved = null } = {}) {
   const sheet = openSheet({
     title: item ? item.name || 'Objeto' : 'Nuevo objeto', className: 'draw',
     render: () => [
-      h('div.toolbar', TOOLS.map(([k, t, l]) => h('button.toggle', { type: 'button', 'aria-label': l, title: l, 'aria-pressed': String(tool === k), onClick: () => { tool = k; sheet.refresh(); } }, t)),
-        h('button.toggle', { type: 'button', 'aria-label': 'Espejo', title: 'Espejo', 'aria-pressed': String(mirror), onClick: () => { mirror = !mirror; paint(); sheet.refresh(); } }, '⇋'),
-        h('button.toggle', { type: 'button', 'aria-label': 'Deshacer', title: 'Deshacer', disabled: !undo.length, onClick: () => step(undo, redo) }, '↶'),
-        h('button.toggle', { type: 'button', 'aria-label': 'Rehacer', title: 'Rehacer', disabled: !redo.length, onClick: () => step(redo, undo) }, '↷')),
+      h('div.toolbar', TOOLS.map(([k, t, l]) => h('button.toggle', { type: 'button', 'aria-label': l, title: l, 'aria-pressed': String(tool === k), onClick: () => { tool = k; sheet.refresh(); } }, icon(t))),
+        h('button.toggle', { type: 'button', 'aria-label': 'Espejo', title: 'Espejo', 'aria-pressed': String(mirror), onClick: () => { mirror = !mirror; paint(); sheet.refresh(); } }, icon('girar')),
+        h('button.toggle', { type: 'button', 'aria-label': 'Deshacer', title: 'Deshacer', disabled: !undo.length, onClick: () => step(undo, redo) }, icon('deshacer')),
+        h('button.toggle', { type: 'button', 'aria-label': 'Rehacer', title: 'Rehacer', disabled: !redo.length, onClick: () => step(redo, undo) }, icon('rehacer'))),
       cv,
       h('div.swatches.pal', [...new Set([color, ...g.filter(Boolean), ...GAME_PAL])].slice(0, 48).sort((a, b) => ord(a) - ord(b)).map((c) => h('button.swatch', { type: 'button', style: { background: c }, 'aria-label': c, 'aria-pressed': String(c === color), onClick: () => { color = c; if (tool === 'goma' || tool === 'gota') tool = 'lapiz'; sheet.refresh(); } })),
         h('label.swatch.more', { title: 'Otro color' }, '+', h('input', { type: 'color', value: color, 'aria-label': 'Otro color', onChange: (e) => { color = e.target.value; tool = 'lapiz'; sheet.refresh(); } }))),

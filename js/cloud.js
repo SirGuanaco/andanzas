@@ -4,6 +4,7 @@ import { firebaseConfig } from './firebase-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.6.0/';
 let A, F, auth, db;
+let mine = [];                 // ids of your open Andanzas
 let profile = null;           // { name, look, code }
 
 export const ready = () => !!db;
@@ -59,6 +60,7 @@ export function updateProfile({ name, look }) {
   profile = { ...profile, name, look };
   F.setDoc(F.doc(db, 'users', me()), clean(profile), { merge: true }).catch(warn);
   F.setDoc(F.doc(db, 'codes', profile.code), { uid: me(), name, look }).catch(warn);
+  for (const id of mine) F.updateDoc(F.doc(db, 'andanzas', id), { [`profiles.${me()}`]: clean({ name, look }) }).catch(warn);        // you are the same in all your worlds
 }
 
 // ---------------------------------------------------------------- invitations
@@ -95,6 +97,14 @@ export async function acceptInvite(inv) {
   return ref.id;
 }
 
+// Your own world: an Andanza with you in both seats, so the same access rules protect it.
+export const isSolo = (a) => a.members[0] === a.members[1];
+export async function createSolo(since) {
+  const ref = F.doc(F.collection(db, 'andanzas'));
+  await F.setDoc(ref, { members: [me(), me()], profiles: { [me()]: { name: profile.name, look: profile.look } }, since, city: null, home: null, createdAt: Date.now() });
+  return ref.id;
+}
+
 const list = (qs) => qs.docs.map((d) => ({ ...d.data(), id: d.id }));
 export const watchIncoming = (cb) => F.onSnapshot(
   F.query(F.collection(db, 'invites'), F.where('to', '==', me()), F.where('status', '==', 'pending')), (qs) => cb(list(qs)), warn);
@@ -103,7 +113,7 @@ export const watchOutgoing = (cb) => F.onSnapshot(
 // Only Andanzas the server has confirmed (a just-created one is visible locally a moment earlier).
 export const watchAndanzas = (cb) => F.onSnapshot(
   F.query(F.collection(db, 'andanzas'), F.where('members', 'array-contains', me())), { includeMetadataChanges: true },
-  (qs) => cb(qs.docs.filter((d) => !d.metadata.hasPendingWrites && !d.data().closed).map((d) => ({ ...d.data(), id: d.id }))), warn);
+  (qs) => { const l = qs.docs.filter((d) => !d.metadata.hasPendingWrites && !d.data().closed).map((d) => ({ ...d.data(), id: d.id })); mine = l.map((a) => a.id); cb(l); }, warn);
 
 // ---------------------------------------------------------------- one Andanza, live
 // Calls onMeta(doc) and onCol(name, items) on every change; returns { sink, close, loaded }.
@@ -148,9 +158,18 @@ export async function wipeAndanza(aid) {
   }
   await F.updateDoc(ref, { profiles: {}, since: '', city: null, home: null, house: null, closed: true });
 }
-// Deletes your profile, your code, your invitations and the account itself.
+// Deletes your own worlds, your profile, your code, your invitations and the account itself.
+// While it runs, the world closing under your feet must not reload the page.
+let leaving = false;
+export const isLeaving = () => leaving;
 export async function deleteAccount() {
+  leaving = true;
+  try { await deleteAll(); } catch (e) { leaving = false; throw e; }
+}
+async function deleteAll() {
   const uid = me();
+  const all = await F.getDocs(F.query(F.collection(db, 'andanzas'), F.where('members', 'array-contains', uid)));
+  for (const d of all.docs) if (isSolo(d.data()) && !d.data().closed) await wipeAndanza(d.id);
   for (const f of ['from', 'to']) { const qs = await F.getDocs(F.query(F.collection(db, 'invites'), F.where(f, '==', uid))); for (const d of qs.docs) await F.deleteDoc(d.ref); }
   if (profile?.code) await F.deleteDoc(F.doc(db, 'codes', profile.code));
   await F.deleteDoc(F.doc(db, 'users', uid));

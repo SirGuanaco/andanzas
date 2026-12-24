@@ -1,13 +1,12 @@
 // Map tab: the city, your places with the people who were there, missions, fog, HUD.
 import * as store from '../store.js';
-import { h, icon, sprite, toast, fmtDate, fmtNum } from '../ui.js';
+import { h, icon, heart, portrait, toast, fmtDate, fmtNum } from '../ui.js';
 import { nav } from '../nav.js';
 import { MapView } from '../map/view.js';
 import { exploredMask, momentNow, seasonOf } from '../map/render.js';
 import { makeFrame, toTile, toLatLon, inFrame } from '../map/osm.js';
 import { thumb } from './diary.js';
 import { sfx } from '../sound.js';
-import { heartURL } from '../pixel/icons.js';
 
 export function createMapScreen() {
   const root = h('div.screen.mapscreen', { 'aria-label': 'Mapa' });
@@ -18,7 +17,7 @@ export function createMapScreen() {
   const zoom = h('div.mapbtns',
     h('button.btn', { type: 'button', 'aria-label': 'Acercar', onClick: () => view.zoomIn() }, '+'),
     h('button.btn', { type: 'button', 'aria-label': 'Alejar', onClick: () => view.zoomOut() }, '−'),
-    h('button.btn.yes', { type: 'button', 'aria-label': 'Vuestra casa', onClick: () => nav.openHouse() }, icon('casa', 24)));
+    h('button.btn.yes', { type: 'button', 'aria-label': 'Casa', onClick: () => nav.openHouse() }, icon('casa')));
   const attrib = h('div.attrib', null, '© ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, 'OpenStreetMap'));
   root.append(view.el, hud, zoom, attrib, card);
 
@@ -51,7 +50,7 @@ export function createMapScreen() {
     });
     let home = null;
     if (s.home && inFrame(frame, s.home.lat, s.home.lon)) { const [tx, ty] = tileOf(s.home.lat, s.home.lon); home = { tx, ty, looks: couple }; }
-    view.setData({ places, missions, home, walkers: [...couple, ...store.pets().slice(0, 2).map((p) => p.look)] });
+    view.setData({ places, missions, home, walkers: [...couple, ...store.pets().slice(0, 2).map((p) => p.look)], pair: couple.length > 1 });
 
     const anchors = places.map((p) => [p.tx + 0.5, p.ty + 0.5]);
     if (home) anchors.push([home.tx + 0.5, home.ty + 0.5]);
@@ -70,13 +69,15 @@ export function createMapScreen() {
   }
 
   function renderHud() {
-    const s = store.get(), days = store.daysTogether();
+    const s = store.get(), days = store.daysTogether(), me = s.people[s.me];
     hud.replaceChildren(
-      h('button.city', { type: 'button', 'aria-label': `${cityRef.name}. Abrir el mundo`, onClick: () => nav.openWorld() }, icon('mundo', 22), h('span', null, cityRef.name)),
+      h('button.city', { type: 'button', 'aria-label': `${cityRef.name}. Abrir el mundo`, onClick: () => nav.openWorld() }, icon('mundo'), h('span', null, cityRef.name)),
+      h('div.btns',
+        me ? h('button.btn.icon.me', { type: 'button', 'aria-label': 'Mundos', title: 'Mundos', onClick: () => nav.openWorlds() }, h('span.faceclip', portrait(me.look)), nav.news() ? h('span.dot', null, nav.news()) : null) : null,
+        h('button.btn.icon', { type: 'button', 'aria-label': 'Ajustes', title: 'Ajustes', onClick: () => nav.openSettings() }, icon('engranaje'))),
       h('div.stats',
-        h('div.row', { style: { gap: '6px' } },
-          days != null ? h('span.chip.days', { title: 'Días juntos' }, h('img.px', { src: heartURL(true, 2), alt: '', style: { width: '18px', height: '16px' } }), `${fmtNum(days)} días`) : null,
-          h('button.btn.small.icon', { type: 'button', 'aria-label': 'Ajustes', style: { width: '36px' }, onClick: () => nav.openSettings() }, icon('engranaje', 20))),
+        store.solo() ? h('span.chip.days', null, `${store.memories().length} ${store.memories().length === 1 ? 'plan' : 'planes'}`)
+          : days != null ? h('span.chip.days', { title: 'Días juntos' }, heart(), `${fmtNum(days)} ${days === 1 ? 'día' : 'días'}`) : null,
         h('span.chip.explored', null, `${pct}% explorado`)));
   }
 
@@ -87,30 +88,28 @@ export function createMapScreen() {
     const s = store.get();
     card.dataset.id = p.id;
     card.dataset.mission = p.mission ? '1' : '';
-    const close = h('button.close', { type: 'button', 'aria-label': 'Cerrar', onClick: hideCard }, '×');
+    const close = h('button.btn.close', { type: 'button', 'aria-label': 'Cerrar', onClick: hideCard }, '×');
     if (p.mission) {
       const m = s.plans[p.id];
       if (!m) return hideCard();
-      card.replaceChildren(close,
-        h('span.chip', { style: { background: 'var(--yellow)' } }, icon('mision', 16), 'Misión'),
-        h('h3', { style: { margin: '8px 34px 2px 0' } }, m.title),
-        h('p.muted', null, `${s.places[m.placeId]?.name || ''} · ${fmtDate(m.date)}`),
-        h('div.row', { style: { marginTop: '12px' } },
-          h('button.btn.small.grow', { type: 'button', onClick: () => nav.openPlan(m.id) }, 'Ver'),
-          h('button.btn.small.yes.grow', { type: 'button', onClick: () => { store.completeMission(m.id); hideCard(); sfx('save'); api.celebrate(m.placeId); toast('¡Misión cumplida!'); } }, '¡Hecho!')));
+      card.replaceChildren(close, thumb(m),
+        h('div.in',
+          h('h3', null, m.title),
+          h('p.small.muted', null, `${s.places[m.placeId]?.name || ''} · ${fmtDate(m.date)}`),
+          h('div.row', { style: { marginTop: '10px' } },
+            h('button.btn.small.grow', { type: 'button', onClick: () => nav.openPlan(m.id) }, 'Ver'),
+            h('button.btn.small.yes.grow', { type: 'button', onClick: () => { store.completeMission(m.id); hideCard(); sfx('save'); api.celebrate(m.placeId); toast('¡Misión cumplida!'); } }, '¡Hecho!'))));
     } else {
       const st = store.placeStats()[p.id], pl = s.places[p.id];
       if (!st || !pl) return hideCard();
       const last = st.last;
-      card.replaceChildren(close,
-        h('div.row', { style: { alignItems: 'flex-start', paddingRight: '28px' } },
-          thumb(last, '.mini'),
-          h('div.grow',
-            h('h3', null, pl.name),
-            h('p.muted', { style: { fontSize: '15px' } }, `${st.count} ${st.count === 1 ? 'recuerdo' : 'recuerdos'} · ${fmtDate(last.date, { year: true })}`))),
-        h('div.row', { style: { marginTop: '12px' } },
-          h('button.btn.small.grow', { type: 'button', onClick: () => (st.count === 1 ? nav.openPlan(last.id) : nav.openPlace(p.id)) }, st.count === 1 ? 'Ver recuerdo' : 'Ver recuerdos'),
-          h('button.btn.small.yes.grow', { type: 'button', onClick: () => nav.addPlan({ placeId: p.id }) }, '+ Otra vez')));
+      card.replaceChildren(close, thumb(last),
+        h('div.in',
+          h('h3', null, pl.name),
+          h('p.small.muted', null, fmtDate(last.date)),
+          h('div.row', { style: { marginTop: '10px' } },
+            h('button.btn.small.grow', { type: 'button', onClick: () => (st.count === 1 ? nav.openPlan(last.id) : nav.openPlace(p.id)) }, st.count === 1 ? 'Ver' : `Ver ${st.count}`),
+            h('button.btn.small.yes.grow', { type: 'button', onClick: () => nav.addPlan({ placeId: p.id }) }, 'Repetir'))));
     }
     card.hidden = false;
   }
@@ -132,7 +131,7 @@ export function createMapScreen() {
       const holds = (c) => c && inFrame(makeFrame(c.lat, c.lon), pl.lat, pl.lon);
       if (!holds(cityNow())) { const trip = Object.values(store.get().cities).find(holds); if (holds(store.get().city)) tripId = null; else if (trip) tripId = trip.id; else return false; update(); }
       nav.go('mapa');
-      if (view.zi < 3) view.setZoom(3);
+      view.setZoom(3);
       const [tx, ty] = tileOf(pl.lat, pl.lon);
       await view.centerOnTile(tx, ty, true);
       if (celebrate) view.celebrate(placeId); view.selected = placeId; view.arrive(tx, ty + 1);
@@ -146,7 +145,7 @@ export function createMapScreen() {
         const wasHidden = root.hidden;
         root.hidden = false; root.classList.add('full'); root.style.zIndex = 50;
         view.resize();
-        if (view.zi < 3) view.setZoom(3);
+        view.setZoom(3);
         view.picking = true; view.draw(); zoom.hidden = true; card.hidden = true;
         const finish = (v) => {
           view.picking = false; bar.remove(); zoom.hidden = false; root.classList.remove('full'); root.style.zIndex = ''; root.hidden = wasHidden;
@@ -165,7 +164,7 @@ export function createMapScreen() {
       if (!p) return;
       const years = Number(store.today().slice(0, 4)) - Number(p.date.slice(0, 4));
       const b = h('button.banner.panel', { type: 'button', onClick: () => { b.remove(); nav.openPlan(p.id); } },
-        icon('diario', 32),
+        icon('diario'),
         h('span.grow', h('span.label', null, `Hace ${years} ${years === 1 ? 'año' : 'años'} hoy`), h('br'), h('b', null, p.title)));
       root.append(b);
       setTimeout(() => b.remove(), 12000);

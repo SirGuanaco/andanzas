@@ -1,14 +1,14 @@
-// Made-up couple and memories for trying the app on localhost (?demo).
+// Made-up couple and memories for trying the app on localhost (?demo, ?demo=vacio, ?demo=solo).
 import { demoCity } from '../js/map/demo.js';
 import { randomLook, DEFAULT_LOOKS } from '../js/pixel/sprites.js';
 import { VENUES } from '../js/scene/venues.js';
 import { rng } from '../js/pixel/core.js';
 import { TILE_M } from '../js/map/osm.js';
 
-export function fill(store, empty = false) {
+export function fill(store, empty = false, solo = false) {
   const r = rng(11), LAT = 39.47, LON = -0.376, city = demoCity('Villapíxel', LAT, LON), now = new Date();
   store.attach('demoA', 'demo', null);
-  store.hydrateMeta({ members: ['demoA', 'demoB'], since: `${now.getFullYear() - 2}-03-14`, city, home: { lat: LAT, lon: LON }, house: null, profiles: { demoA: { name: 'Nora', look: DEFAULT_LOOKS.a }, demoB: { name: 'Leo', look: DEFAULT_LOOKS.b } } });
+  store.hydrateMeta({ members: ['demoA', solo ? 'demoA' : 'demoB'], since: `${now.getFullYear() - 2}-03-14`, city, home: { lat: LAT, lon: LON }, house: null, profiles: { demoA: { name: 'Nora', look: DEFAULT_LOOKS.a }, demoB: { name: 'Leo', look: DEFAULT_LOOKS.b } } });
   if (empty) return;
   const people = [['Vera', 'amigos', 'persona'], ['Hugo', 'amigos', 'persona'], ['Abuela Pilar', 'familia', 'persona'], ['Iris', 'amigos', 'persona'], ['Toto', 'mascotas', 'perro'], ['Miso', 'mascotas', 'gato']].map(([name, rel, kind], i) => ({ id: 'per' + i, name, rel, look: randomLook(kind, r), createdAt: i }));
   const at = (dx, dy) => ({ lat: LAT - (dy * TILE_M) / 110574, lon: LON + (dx * TILE_M) / (111320 * Math.cos((LAT * Math.PI) / 180)) });

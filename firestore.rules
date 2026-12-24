@@ -22,7 +22,7 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.from == me() && request.resource.data.to != me() && request.resource.data.status == 'pending';
     }
 
-    // An Andanza and everything in it: only its two members.
+    // An Andanza and everything in it: only its two members (your own world has you in both seats).
     match /andanzas/{aid} {
       function member() {
         return signedIn() && me() in get(/databases/$(db)/documents/andanzas/$(aid)).data.members;

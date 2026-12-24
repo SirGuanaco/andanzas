@@ -1,9 +1,10 @@
 // Your house: a room you decorate together, and the door to the workshop, the stamps and the rest.
 import * as store from '../store.js';
-import { h, icon, openSheet, toast } from '../ui.js';
+import { h, pic, openSheet, toast } from '../ui.js';
 import { nav } from '../nav.js';
 import { SceneView } from '../scene/view.js';
 import { propDef } from '../scene/props.js';
+import { artURL, artSize } from '../pixel/art.js';
 import { momentNow } from '../map/render.js';
 import { openRoom } from '../studio/room.js';
 import { openStudio } from '../studio/studio.js';
@@ -15,22 +16,22 @@ const scene = () => ({ stage: store.houseStage(), venue: 'salon', moment: moment
 
 export function decorate() {
   const list = stamps();
-  return openRoom({ stage: store.houseStage(), cast: cast(), moment: momentNow(), title: 'Vuestra casa', templates: false, lock: (id) => lockOf(id, list), onSave: (stage) => { store.setHouse(stage); toast('¡Qué bien queda!'); } });
+  return openRoom({ stage: store.houseStage(), cast: cast(), moment: momentNow(), title: store.us('Vuestra casa', 'Tu casa'), templates: false, lock: (id) => lockOf(id, list), onSave: (stage) => { store.setHouse(stage); toast('¡Qué bien queda!'); } });
 }
 
 export function openHouse() {
   const view = new SceneView(scene());
   const sheet = openSheet({
-    title: 'Vuestra casa', className: 'house',
+    title: store.us('Vuestra casa', 'Tu casa'), className: 'house',
     render: () => {
       view.update(scene());
-      const st = stamps(), got = st.filter((x) => x.got).length, tile = (ic, name, go, extra) => h('button.tile.panel', { type: 'button', onClick: go }, icon(ic, 48), h('b', null, name), extra ? h('span.chip', null, extra) : null);
+      const st = stamps(), got = st.filter((x) => x.got).length, tile = (ic, name, go, extra) => h('button.tile.panel', { type: 'button', onClick: go }, h('span.art', pic(artURL(ic), ...artSize(ic))), h('b', null, name), extra ? h('span.chip', null, extra) : null);
       return [h('div.scenebox', view.el), h('div.tiles',
         tile('casa', 'Decorar', decorate),
         tile('taller', 'Taller', openStudio),
         tile('sellos', 'Sellos', () => nav.openAlbum(), `${got}/${st.length}`),
         tile('mundo', 'Mundo', () => nav.openWorld()),
-        tile('dado', '¿Qué hacemos?', () => nav.openRoulette()),
+        tile('dado', store.us('¿Qué hacemos?', '¿Qué hago?'), () => nav.openRoulette()),
         tile('diario', store.today().slice(0, 4), () => nav.openRecap()))];
     },
   });

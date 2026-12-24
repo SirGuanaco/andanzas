@@ -18,7 +18,7 @@ export class SceneView {
     this.timer = setInterval(() => this.tick(), 110);
   }
   update(o) {
-    const key = JSON.stringify([o.stage || [o.venue, o.type, o.seed], o.moment, o.weather, (o.cast || []).map((c) => c.look)]);
+    const key = JSON.stringify([o.stage || [o.venue, o.type, o.seed], o.moment, o.weather, (o.cast || []).map((c) => [c.look, !!c.ghost]), !!o.cast?.[0]?.solo]);
     this.o = o;
     if (key !== this.key) { this.key = key; this.stage = resolveStage(o); this.actors = makeActors(this.stage, o.cast); }
     this.draw();
@@ -42,7 +42,7 @@ export class SceneView {
     this.stage.props.forEach((p, i) => { const d = propDef(p.id); if (!d || Math.abs(x - p.x) > d.w / 2 || y > p.y + 1 || y < p.y - d.h) return; const area = d.w * d.h; if (!best || area < best[1]) best = [i, area]; });
     return best ? best[0] : null;
   }
-  love(n = 8) { const [a, b] = this.actors; const x = b ? (a.x + b.x) / 2 : 88, y = (a?.y || 100) - 34; for (let i = 0; i < n; i++) this.fx.hearts.push({ x: x - 4, y, vx: (Math.random() - 0.5) * 5, vy: -1.6 - Math.random() * 2, life: 14 + Math.random() * 8 }); this.actors.forEach((q) => { this.fx.hop[q.i] = 0; }); }
+  love(n = 8) { const [a, b] = this.actors; const x = b ? (a.x + b.x) / 2 : a ? a.x : 88, y = (a?.y || 100) - 34; for (let i = 0; i < n; i++) this.fx.hearts.push({ x: x - 4, y, vx: (Math.random() - 0.5) * 5, vy: -1.6 - Math.random() * 2, life: 14 + Math.random() * 8 }); this.actors.forEach((q) => { this.fx.hop[q.i] = 0; }); }
   tap(e) {
     const [x, y] = this.at(e), a = this.actorAt(x, y);
     if (a) { this.fx.hop[a.i] = 0; this.fx.hearts.push({ x: a.x - 4, y: a.y - 38, vx: (Math.random() - 0.5) * 2, vy: -1.4, life: 12 }); sfx(a.pet ? 'pet' : 'hop'); this.onTap && this.onTap(a); this.draw(); return; }

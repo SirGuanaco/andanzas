@@ -11,6 +11,8 @@ export const nav = {
   openSettings: () => {},
   openHouse: () => {}, openAlbum: () => {}, openRoulette: () => {}, openRecap: () => {}, openWorld: (placeId) => {},
   andanzas: () => [],      // your Andanzas (live list)
-  switchAndanza: (id) => {},
-  newAndanza: () => {},
+  openWorlds: () => {},
+  isNew: (id) => false,    // a world never opened on this phone
+  news: () => 0,           // invitations and new worlds waiting
+  busy: () => false,       // choosing a world
 };

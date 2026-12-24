@@ -28,13 +28,18 @@ export function h(tag, props, ...children) {
 
 export const app = () => document.getElementById('app');
 
-export const sprite = (look, size = 48, alt = '') => h('img.px.spr', { src: spriteURL(look, 1), width: size, height: size, alt, draggable: 'false' });
-export const icon = (name, size = 24, alt = '') => h('img.px', { src: iconURL(name, 1), width: size, height: size, alt, draggable: 'false' });
+// Every drawing at the game's one size: 2 CSS pixels per drawn pixel (see js/scale.js).
+export const sprite = (look, alt = '') => h('img.px', { src: spriteURL(look, 1, 'full'), width: 48, height: 64, alt, draggable: 'false' });
+export const portrait = (look, alt = '') => h('img.px.face', { src: spriteURL(look, 1), width: 48, height: 48, alt, draggable: 'false' });
+export const icon = (name, alt = '') => h('img.px', { src: iconURL(name, 1), width: 24, height: 24, alt, draggable: 'false' });
+export const heart = (on = true) => h('img.px', { src: heartURL(on, 1), width: 18, height: 16, alt: '' });
+// Any other drawing, from its size in drawn pixels.
+export const pic = (src, w, ht, alt = '') => h('img.px', { src, width: w * 2, height: ht * 2, alt, draggable: 'false' });
 
 export function hearts(n, { big = false, onSet } = {}) {
   const box = h('span.hearts' + (big ? '.big' : ''), { role: onSet ? 'radiogroup' : 'img', 'aria-label': `${n} de 5 corazones` });
   for (let i = 1; i <= 5; i++) {
-    const img = h('img.px', { src: heartURL(i <= n, 3), alt: '' });
+    const img = heart(i <= n);
     if (onSet) box.append(h('button', { type: 'button', role: 'radio', 'aria-checked': String(i === n), 'aria-label': `${i} corazones`, onClick: () => onSet(i === n ? 0 : i) }, img));
     else box.append(img);
   }

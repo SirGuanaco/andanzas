@@ -4,9 +4,10 @@ import { stamps, newStamps, markSeen } from '../album.js';
 import { propThumb } from '../studio/room.js';
 import { propDef } from '../scene/props.js';
 import { sfx } from '../sound.js';
+import { nav } from '../nav.js';
 
 const stamp = (x, cls = '') => h('div.stamp' + (x.got ? '.got' : '') + cls, { 'aria-label': x.name + (x.got ? '' : `, ${x.n} de ${x.goal}`) },
-  h('div.pic', h('img.px', { src: propThumb(x.prize), alt: '' })), h('b', null, x.name), x.got ? null : h('span', null, `${x.n}/${x.goal}`));
+  h('div.pic', propThumb(x.prize)), h('b', null, x.name), x.got ? null : h('span', null, `${x.n}/${x.goal}`));
 
 export function openAlbum() {
   const list = stamps(), got = list.filter((x) => x.got);
@@ -16,12 +17,12 @@ export function openAlbum() {
 
 let open = false;
 export function celebrateStamps() {
-  if (open || topSheet()) return;
+  if (open || topSheet() || nav.busy()) return;
   const list = newStamps(); if (!list.length) return;
   open = true; markSeen(list); sfx('stamp');
   const close = () => { bg.remove(); open = false; };
   const bg = h('div.dialog-bg', { onClick: (e) => e.target === bg && close() }, h('div.dialog.panel.won', { role: 'alertdialog', 'aria-label': 'Sello nuevo' },
     h('h2', null, list.length > 1 ? '¡Sellos nuevos!' : '¡Sello nuevo!'), h('div.stamps', list.slice(0, 4).map((x) => stamp(x, '.pop'))),
-    h('p', null, 'Para vuestra casa: ' + list.slice(0, 4).map((x) => propDef(x.prize).name.toLowerCase()).join(', ')), h('button.btn.yes.block', { type: 'button', onClick: close }, '¡Bien!')));
+    h('p', null, 'Para la casa: ' + list.slice(0, 4).map((x) => propDef(x.prize).name.toLowerCase()).join(', ')), h('button.btn.yes.block', { type: 'button', onClick: close }, '¡Bien!')));
   app().append(bg); bg.querySelector('.btn').focus();
 }

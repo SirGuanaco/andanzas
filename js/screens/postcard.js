@@ -1,26 +1,41 @@
-// A memory as a postcard (PNG) to send outside the app.
+// A memory as a postcard (PNG) to send outside the app. Drawn small, then enlarged whole: one pixel size.
 import * as store from '../store.js';
 import { fmtDate } from '../ui.js';
 import { sceneCanvas } from '../scene/stage.js';
+import { canvas, rect, INK } from '../pixel/core.js';
 import { drawIcon, drawHeart } from '../pixel/icons.js';
+import { loadFonts, pixelText, textWidth, wrap } from '../pixel/text.js';
 import { shareFile } from '../share.js';
 
-export async function sharePostcard(p) {
-  try { await Promise.all([document.fonts.load('700 40px Cifras, "Pixelify Sans"', 'a0'), document.fonts.load('16px Silkscreen')]); } catch { /* falls back */ }
-  const place = store.get().places[p.placeId], cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.width = 1200; cv.height = 1200; c.imageSmoothingEnabled = false;
-  const ink = '#2A1F2D';
-  c.fillStyle = '#FFF6E3'; c.fillRect(0, 0, 1200, 1200);
-  // Air-mail border.
-  for (let i = 0, x = 0; x < 1200; i++, x += 48) { c.fillStyle = ['#E05A4F', '#FFF6E3', '#5B7FD0', '#FFF6E3'][i % 4]; for (const y of [0, 1176]) c.fillRect(x, y, 48, 24); for (const y of [0, 1176]) c.fillRect(y, x, 24, 48); }
-  c.fillStyle = ink; c.fillRect(63, 63, 1074, 786); c.drawImage(sceneCanvas(store.sceneOf(p)), 72, 72, 1056, 768);
-  // Title over one or two lines.
-  c.fillStyle = ink; let size = 76; const words = p.title.split(' '); let lines;
-  for (;;) { c.font = `700 ${size}px Cifras, "Pixelify Sans", sans-serif`; lines = ['']; for (const w of words) { const t = (lines[lines.length - 1] + ' ' + w).trim(); if (c.measureText(t).width > 860 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = t; } if (lines.length <= 2 || size < 40) break; size -= 6; }
-  lines.slice(0, 2).forEach((t, i) => c.fillText(t, 72, 930 + i * size * 1.02));
-  c.font = '30px Silkscreen, monospace'; c.fillStyle = '#6E5F78'; c.fillText([place?.name, fmtDate(p.date)].filter(Boolean).join(' · ').slice(0, 46), 72, 1066);
-  c.fillStyle = ink; c.font = '700 44px Cifras, "Pixelify Sans", sans-serif'; c.fillText(store.couplePeople().map((q) => q.name).join(' y '), 72, 1130);
-  // Stamp.
-  const s = document.createElement('canvas'), g = s.getContext('2d'); s.width = 28; s.height = 34; g.fillStyle = ink; g.fillRect(0, 0, 28, 34); g.fillStyle = '#FFFFFF'; g.fillRect(1, 1, 26, 32); g.fillStyle = ink; for (let k = 3; k < 34; k += 4) { g.clearRect(0, k, 1, 2); g.clearRect(27, k, 1, 2); } g.fillStyle = '#F7CF4A'; g.fillRect(3, 3, 22, 28); drawIcon(g, p.type, 8, 6); drawHeart(g, 10, 21);
-  c.drawImage(s, 972, 884, 28 * 6, 34 * 6);
-  cv.toBlob((b) => shareFile(b, 'postal-andanzas.png'), 'image/png');
+export const PAPER = '#FFF6E3', SOFT = '#6E5F78';
+// A box with the game's outline: corners one pixel in, and a hard shadow.
+export function frame(c, x, y, w, h, fill) {
+  rect(c, x - 1, y, w + 2, h + 2, INK); rect(c, x, y - 1, w, h + 4, INK); rect(c, x, y, w, h, fill);
 }
+export function sendBig(cv, k, name) {
+  const [big, b] = canvas(cv.width * k, cv.height * k); b.imageSmoothingEnabled = false; b.drawImage(cv, 0, 0, big.width, big.height);
+  big.toBlob((f) => shareFile(f, name), 'image/png');
+}
+// Cuts a text that does not fit.
+export function fit(s, font, max) { if (textWidth(s, font) <= max) return s; while (s && textWidth(s + '…', font) > max) s = s.slice(0, -1); return s.trimEnd() + '…'; }
+
+export async function postcard(p) {
+  await loadFonts();
+  const place = store.get().places[p.placeId], [cv, c] = canvas(200, 200);
+  rect(c, 0, 0, 200, 200, PAPER);
+  // Air-mail border.
+  const mail = ['#E5574B', PAPER, '#5B7FD0', PAPER];
+  for (let i = 0; i < 25; i++) { const col = mail[i % 4]; rect(c, i * 8, 0, 8, 4, col); rect(c, i * 8, 196, 8, 4, col); rect(c, 0, i * 8, 4, 8, col); rect(c, 196, i * 8, 4, 8, col); }
+  frame(c, 12, 10, 176, 128, INK); c.drawImage(sceneCanvas(store.sceneOf(p)), 12, 10);
+  if (textWidth(p.title, 'cartel') <= 140) pixelText(c, p.title, 12, 163, 'cartel', INK);
+  else { const l = wrap(p.title, 'fuerte', 140); if (l.length > 2) l[1] = fit(l.slice(1).join(' '), 'fuerte', 140); (l.length > 1 ? l.slice(0, 2) : l).forEach((t, i) => pixelText(c, fit(t, 'fuerte', 140), 12, (l.length > 1 ? 154 : 159) + i * 12, 'fuerte', INK)); }
+  const when = fmtDate(p.date), where = place && !p.title.includes(place.name) ? fit(place.name, 'mini', 142 - textWidth(` · ${when}`, 'mini')) + ' · ' : '';
+  pixelText(c, where + when, 12, 178, 'mini', SOFT);
+  pixelText(c, fit(store.couplePeople().map((q) => q.name).join(' y '), 'fuerte', 142), 12, 190, 'fuerte', INK);
+  // Stamp.
+  const x = 160, y = 147; rect(c, x, y, 28, 34, INK); rect(c, x + 1, y + 1, 26, 32, '#FFFFFF');
+  for (let k = 3; k < 28; k += 4) { rect(c, x + k, y, 2, 1, PAPER); rect(c, x + k, y + 33, 2, 1, PAPER); } for (let k = 3; k < 33; k += 4) { rect(c, x, y + k, 1, 2, PAPER); rect(c, x + 27, y + k, 1, 2, PAPER); }
+  rect(c, x + 4, y + 4, 20, 26, '#F8C6D4'); drawIcon(c, p.type, x + 8, y + 7); drawHeart(c, x + 9, y + 20);
+  return cv;
+}
+export const sharePostcard = async (p) => sendBig(await postcard(p), 6, 'postal-andanzas.png');

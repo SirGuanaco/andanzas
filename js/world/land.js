@@ -1,10 +1,13 @@
 // The world, drawn by hand from simplified coastlines (longitude, latitude), as pixel art.
-import { canvas, hash } from '../pixel/core.js';
+import { canvas, hash, INK } from '../pixel/core.js';
 import { pen, lt, dk } from '../pixel/paint.js';
 
-export const PXD = 4, PYD = 4.8, TOP = 80, BOTTOM = -57;
-export const WW = 360 * PXD, WH = Math.round((TOP - BOTTOM) * PYD);
-export const project = (lat, lon) => [(lon + 180) * PXD, (TOP - lat) * PYD];
+const TOP = 80, BOTTOM = -57;
+// The world is drawn once per zoom level, always with the same size of pixel: closer means more
+// coast and more trees, not bigger ones.
+export const LEVELS = [2.6, 4.4, 7.4];          // drawn pixels per degree of longitude
+export const sizeOf = (i) => [Math.round(360 * LEVELS[i]), Math.round((TOP - BOTTOM) * LEVELS[i] * 1.2)];
+export const project = (lat, lon, i) => [(lon + 180) * LEVELS[i], (TOP - lat) * LEVELS[i] * 1.2];
 
 const P = (s) => s.trim().split(/\s+/).map((q) => q.split(',').map(Number));
 const LAND = [
@@ -46,29 +49,39 @@ function biome(lat, lon) {
 }
 const BIO = { hielo: '#F2F6FC', tundra: '#C9D8C4', taiga: '#7DB383', verde: '#8CCB6E', seco: '#C4D07A', desierto: '#F0D79C', selva: '#5FAE62' };
 
-let map = null;
-export function worldCanvas() {
-  if (map) return map;
+const maps = [];
+export function worldCanvas(level) {
+  if (maps[level]) return maps[level];
+  const [WW, WH] = sizeOf(level), at = (lat, lon) => project(lat, lon, level), D = LEVELS[level], E = D * 1.2;
   const [cv, ctx] = canvas(WW, WH), g = pen(ctx), [mc, mx] = canvas(WW, WH), m = pen(mx);
-  for (const l of LAND) m.f(l.map(([lon, lat]) => project(lat, lon)), '#000000');
-  mx.globalCompositeOperation = 'destination-out'; for (const l of LAKES) m.f(l.map(([lon, lat]) => project(lat, lon)), '#000000');
-  const a = mx.getImageData(0, 0, WW, WH).data, land = (x, y) => x >= 0 && y >= 0 && x < WW && y < WH && a[(y * WW + x) * 4 + 3] > 0;
-  g.r(0, 0, WW, WH, '#5FB2E6');
-  for (let y = 0; y < WH; y += 4) for (let x = 0; x < WW; x += 4) if (hash(x, y, 1) < 0.03) g.r(x, y, 5, 1, '#8CCBF0');
+  for (const l of LAND) m.f(l.map(([lon, lat]) => at(lat, lon)), '#000000');
+  mx.globalCompositeOperation = 'destination-out'; for (const l of LAKES) m.f(l.map(([lon, lat]) => at(lat, lon)), '#000000');
+  const a = mx.getImageData(0, 0, WW, WH).data, L = new Uint8Array(WW * WH); for (let i = 0; i < L.length; i++) L[i] = a[i * 4 + 3] > 0 ? 1 : 0; void mc;
+  const land = (x, y) => x >= 0 && y >= 0 && x < WW && y < WH && L[y * WW + x] === 1;
+  // Sea: open water, a lighter shelf round the coast, and little waves.
+  g.r(0, 0, WW, WH, '#4A9AD6');
   const near = (x, y, r) => land(x - r, y) || land(x + r, y) || land(x, y - r) || land(x, y + r) || land(x - r, y - r) || land(x + r, y + r) || land(x + r, y - r) || land(x - r, y + r);
-  const im = ctx.getImageData(0, 0, WW, WH), d = im.data, put = (i, c) => { const n = parseInt(c.slice(1), 16); d[i] = n >> 16; d[i + 1] = (n >> 8) & 255; d[i + 2] = n & 255; };
+  const im = ctx.getImageData(0, 0, WW, WH), d = im.data, rgb = {}, put = (i, c) => { const n = rgb[c] ?? (rgb[c] = parseInt(c.slice(1), 16)); d[i] = n >> 16; d[i + 1] = (n >> 8) & 255; d[i + 2] = n & 255; };
+  const tones = Object.fromEntries(Object.entries(BIO).map(([k, c]) => [k, [c, dk(c, 0.72), lt(c, 1.3)]])), cell = new Map();
+  const bio = (x, y) => { const k = (y >> 2) * 4096 + (x >> 2); let b = cell.get(k); if (!b) { const j = (hash(x >> 2, y >> 2, 5) - 0.5) * 5; b = tones[biome(TOP - ((y >> 2) * 4 + 2) / E + j, ((x >> 2) * 4 + 2) / D - 180 + j)]; cell.set(k, b); } return b; };
   for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
     const i = (y * WW + x) * 4;
-    if (!land(x, y)) { if (near(x, y, 1)) put(i, '#2A5E86'); else if (near(x, y, 3)) put(i, '#A9DCF4'); continue; }
-    const j = (hash(x >> 2, y >> 2, 5) - 0.5) * 5, b = BIO[biome(TOP - y / PYD + j, x / PXD - 180 + j)]; put(i, !land(x, y + 1) || !land(x, y + 2) ? dk(b, 0.72) : !land(x, y - 1) ? lt(b, 1.3) : b);
+    if (!L[y * WW + x]) { if (near(x, y, 1)) put(i, '#2A3E66'); else if (near(x, y, 2)) put(i, '#D8F0FC'); else if (near(x, y, 6) || near(x, y, 4)) put(i, '#6FBCEA'); continue; }
+    const t = bio(x, y); put(i, !land(x, y + 1) || !land(x, y + 2) ? t[1] : !land(x, y - 1) ? t[2] : t[0]);
   }
   ctx.putImageData(im, 0, 0);
-  for (const [lon, lat] of MOUNTAINS) for (const [ox, oy, s] of [[-5, 1, 5], [4, 2, 5], [0, 0, 7]]) { const [X, Y] = project(lat, lon), x = Math.round(X + ox), y = Math.round(Y + oy); g.f([[x, y - s - 1], [x + s + 1, y + 1], [x - s - 1, y + 1]], '#5A4A5C').f([[x, y - s], [x + s, y], [x - s, y]], '#A3937F').f([[x, y - s], [x + s, y], [x + 1, y]], '#83735F').r(x - 1, y - s, 2, 2, '#FFFFFF'); }
-  for (let y = 6; y < WH - 6; y += 6) for (let x = 6; x < WW - 6; x += 7) {
-    if (!land(x - 4, y - 5) || !land(x + 4, y + 3) || !land(x - 4, y + 3) || !land(x + 4, y - 5)) continue;
-    const h = hash(x, y, 2), b = biome(TOP - y / PYD, x / PXD - 180), X = x + Math.floor(hash(x, y, 3) * 4) - 2;
-    if (b === 'taiga' && h < 0.3) g.f([[X, y - 6], [X + 3, y], [X - 3, y]], '#2F6B4A').r(X, y, 1, 1, '#6E4630'); else if (b === 'selva' && h < 0.4) g.d(X, y - 2, 2.6, '#34794B').p(X - 1, y - 3, '#7CC47F'); else if (b === 'verde' && h < 0.13) g.d(X, y - 2, 2.4, '#4E9A55').r(X, y, 1, 2, '#6E4630'); else if (b === 'desierto' && h < 0.1) g.r(X - 2, y, 5, 1, '#D9BA78').r(X - 1, y - 1, 3, 1, '#D9BA78'); else if (b === 'seco' && h < 0.09) g.d(X, y - 1, 2, '#8FA850');
+  for (let y = 6; y < WH - 6; y += 13) for (let x = (y % 2) * 9 + 4; x < WW - 12; x += 27) if (hash(x, y, 1) < 0.4 && !land(x, y) && !near(x + 4, y, 9)) g.r(x, y + 1, 2, 1, '#8CCBF0').r(x + 2, y, 3, 1, '#8CCBF0').r(x + 5, y + 1, 2, 1, '#8CCBF0');
+  const items = [], busy = new Set(), take = (x, y, r) => { for (let b = -r; b <= r; b += 4) for (let c = -r; c <= r; c += 4) busy.add(((y + b) >> 2) * 4096 + ((x + c) >> 2)); };
+  const peak = (x, y, s) => { g.f([[x, y - s - 1], [x + s + 1, y + 1], [x - s - 1, y + 1]], INK).f([[x, y - s], [x + s, y], [x - s, y]], '#B99B7A').f([[x, y - s], [x + s, y], [x + 1, y]], '#8E7258').r(x - 1, y - s, 2, 2, '#FFFFFF').p(x - 2, y - s + 2, '#FFFFFF').p(x + 1, y - s + 2, '#FFFFFF'); };
+  for (const [lon, lat] of MOUNTAINS) for (const [ox, oy, s] of level ? [[-6, 1, 5], [5, 2, 5], [0, 0, 7]] : [[0, 0, 5]]) { const [X, Y] = at(lat, lon), x = Math.round(X + ox), y = Math.round(Y + oy); take(x, y - 3, 8); items.push([y, () => peak(x, y, s)]); }
+  const pineT = (x, y) => g.r(x - 1, y - 8, 3, 2, INK).r(x - 2, y - 6, 5, 2, INK).r(x - 3, y - 4, 7, 4, INK).r(x, y - 7, 1, 2, '#4E9A6A').r(x - 1, y - 5, 3, 2, '#2F7A4E').r(x - 2, y - 3, 5, 2, '#2F7A4E').r(x - 2, y - 3, 2, 1, '#4E9A6A').r(x, y, 1, 1, '#6E4630');
+  const roundT = (x, y, c) => g.r(x - 2, y - 7, 5, 7, INK).r(x - 3, y - 6, 7, 5, INK).r(x - 2, y - 6, 5, 5, dk(c, 0.8)).r(x - 2, y - 6, 4, 3, c).r(x - 1, y - 6, 2, 1, lt(c, 1.25)).r(x, y, 1, 1, '#6E4630');
+  const palm = (x, y) => g.r(x, y - 5, 1, 6, '#8A5A3C').r(x - 3, y - 6, 7, 1, '#2E6B45').r(x - 2, y - 7, 5, 1, '#4E9A55').p(x - 3, y - 5, '#2E6B45').p(x + 3, y - 5, '#2E6B45');
+  for (let y = 8; y < WH - 6; y += 9) for (let x = 7; x < WW - 7; x += 10) {
+    const X = x + Math.floor(hash(x, y, 3) * 5) - 2, Y = y + Math.floor(hash(x, y, 4) * 4) - 1; if (!land(X - 4, Y - 7) || !land(X + 4, Y + 2) || !land(X - 4, Y + 2) || !land(X + 4, Y - 7) || busy.has((Y >> 2) * 4096 + (X >> 2))) continue;
+    const h = hash(x, y, 2), b = biome(TOP - Y / E, X / D - 180);
+    if (b === 'taiga' && h < 0.42) items.push([Y, () => pineT(X, Y)]); else if (b === 'selva' && h < 0.5) items.push([Y, () => roundT(X, Y, '#34794B')]); else if (b === 'verde' && h < 0.2) items.push([Y, () => roundT(X, Y, '#4E9A55')]); else if (b === 'seco' && h < 0.13) items.push([Y, () => roundT(X, Y, '#8FA850')]); else if (b === 'desierto' && h < 0.06) items.push([Y, () => palm(X, Y)]); else if (b === 'desierto' && h < 0.2) items.push([Y, () => g.r(X - 3, Y, 3, 1, '#D9BA78').r(X, Y - 1, 3, 1, '#D9BA78').r(X + 3, Y, 2, 1, '#D9BA78')]); else if ((b === 'verde' || b === 'tundra') && h > 0.9) items.push([Y, () => g.p(X, Y, '#5E9A4E').p(X + 1, Y - 1, '#5E9A4E').p(X + 2, Y, '#5E9A4E')]);
   }
- 
-  return (map = cv);
+  items.sort((p, q) => p[0] - q[0]).forEach((q) => q[1]());
+  return (maps[level] = cv);
 }

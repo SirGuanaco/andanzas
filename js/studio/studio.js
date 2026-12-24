@@ -1,9 +1,9 @@
 // Taller: everything the two of you have made, and a file to pass it on to other people.
 import * as store from '../store.js';
-import { h, icon, openSheet, toast, confirmDialog } from '../ui.js';
+import { h, icon, pic, openSheet, toast, confirmDialog } from '../ui.js';
 import { lazyScene } from '../scene/lazy.js';
 import { PROPS, CATS } from '../scene/props.js';
-import { openRoom, propThumb } from './room.js';
+import { openRoom, propThumb, propWide } from './room.js';
 import { openDraw, copyOf } from './draw.js';
 import { pickImage, frameImage } from './crop.js';
 import { pixURL, trim } from './pixelate.js';
@@ -34,15 +34,15 @@ export function openStudio() {
     render: () => {
       const rooms = store.rooms(), objs = store.objects();
       if (picking) return [h('div.filters', CATS.filter(([k]) => k !== 'gente').map(([k, t]) => h('button.toggle', { type: 'button', 'aria-pressed': String(cat === k), onClick: () => { cat = k; sheet.refresh(); } }, t))),
-        h('div.propgrid', Object.values(PROPS).filter((d) => d.cat === cat && Math.max(d.w, d.h) <= 50).map((d) => h('button', { type: 'button', 'aria-label': d.name, title: d.name, onClick: () => { picking = false; sheet.refresh(); openDraw({ from: copyOf(d.id) }); } }, h('img.px', { src: propThumb(d.id), alt: '' })))),
+        h('div.propgrid', Object.values(PROPS).filter((d) => d.cat === cat && Math.max(d.w, d.h) <= 50).map((d) => h('button' + propWide(d.id), { type: 'button', 'aria-label': d.name, title: d.name, onClick: () => { picking = false; sheet.refresh(); openDraw({ from: copyOf(d.id) }); } }, propThumb(d.id)))),
         h('button.btn.small.ghost', { type: 'button', onClick: () => { picking = false; sheet.refresh(); } }, 'Cancelar')];
       const card = (x, img) => h('button' + (choosing?.has(x.id) ? '.on' : ''), { type: 'button', 'aria-label': x.name, 'aria-pressed': choosing ? String(choosing.has(x.id)) : null, onClick: () => { if (choosing) { choosing.has(x.id) ? choosing.delete(x.id) : choosing.add(x.id); sheet.refresh(); } else x.kind === 'room' ? editRoom(x) : openDraw({ item: x }); } }, img, h('span', null, x.name));
       return [
         h('div.head', h('h3', null, 'Locales'), h('button.btn.small.yes', { type: 'button', onClick: () => editRoom() }, '+ Local')),
-        rooms.length ? h('div.patgrid.wide', rooms.map((r) => card(r, lazyScene({ stage: r.stage, moment: 'tarde', cast: [] })))) : h('button.bigadd', { type: 'button', 'aria-label': 'Nuevo local', onClick: () => editRoom() }, icon('casa', 48)),
+        rooms.length ? h('div.patgrid.wide', rooms.map((r) => card(r, lazyScene({ stage: r.stage, moment: 'tarde', cast: [] })))) : h('button.bigadd', { type: 'button', 'aria-label': 'Nuevo local', onClick: () => editRoom() }, icon('casa')),
         h('div.head', h('h3', null, 'Objetos')),
-        h('div.row.wrap', h('button.btn.small.yes', { type: 'button', onClick: () => openDraw() }, icon('taller', 20), 'Dibujar'), h('button.btn.small', { type: 'button', onClick: () => objectFromPhoto() }, icon('camara', 20), 'De una foto'), h('button.btn.small', { type: 'button', onClick: () => { picking = true; sheet.refresh(); } }, 'Copiar uno')),
-        objs.length ? h('div.propgrid.named', objs.map((x) => card(x, h('img.px', { src: pixURL(x, 2), alt: '' })))) : null,
+        h('div.row.wrap', h('button.btn.small.yes', { type: 'button', onClick: () => openDraw() }, icon('taller'), 'Dibujar'), h('button.btn.small', { type: 'button', onClick: () => objectFromPhoto() }, icon('camara'), 'De una foto'), h('button.btn.small', { type: 'button', onClick: () => { picking = true; sheet.refresh(); } }, 'Copiar uno')),
+        objs.length ? h('div.propgrid.named', objs.map((x) => card(x, pic(pixURL(x, 1), x.w, x.h)))) : null,
       ];
     },
     foot: () => {

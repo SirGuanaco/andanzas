@@ -66,7 +66,7 @@ function count() {
     const md = (p.date || '').slice(5); if (md >= '12-22' || (md && md <= '01-06')) c.xmas++;
     if (p.date) seasons.add(seasonOf(lat, +p.date.slice(5, 7) - 1));
     c.table = Math.max(c.table, p.people.length); if (p.mission) c.missions++;
-    const r = Object.values(p.ratings || {}); if (r.length === 2 && r.every((x) => x === 5)) c.both++;
+    const r = Object.values(p.ratings || {}); if (r.length === (s.solo ? 1 : 2) && r.every((x) => x === 5)) c.both++;
     if (since && md === since.slice(5) && p.date.slice(0, 4) > since.slice(0, 4)) c.anniversary++;
     const pl = s.places[p.placeId], v = p.venue || pl?.venue; if (v && VENUES[v]?.type === 'cena') kitchens.add(v);
     if (pl?.town) towns.add(pl.town); if (pl?.country) countries.add(pl.country);
@@ -83,13 +83,14 @@ function explored(s, by) {
   return exploredMask(s.city, a, 9).pct;
 }
 
+const nameOf = (id, name) => (id === 'acuerdo' ? store.us(name, 'Favoritos') : name);
 export function stamps() {
   const c = count();
-  return LIST.map(([id, name, goal, get, prize]) => { const n = Math.min(goal, get(c)); return { id, name, goal, n, got: n >= goal, prize }; });
+  return LIST.map(([id, name, goal, get, prize]) => { const n = Math.min(goal, get(c)); return { id, name: nameOf(id, name), goal, n, got: n >= goal, prize }; });
 }
 const PRIZES = new Map(LIST.map((x) => [x[4], x]));
 // For the house: why an object can't be used yet, or null.
-export function lockOf(propId, list = stamps()) { const x = PRIZES.get(propId); if (!x) return null; return list.find((q) => q.id === x[0]).got ? null : `Sello «${x[1]}»`; }
+export function lockOf(propId, list = stamps()) { const x = PRIZES.get(propId); if (!x) return null; return list.find((q) => q.id === x[0]).got ? null : `Sello «${nameOf(x[0], x[1])}»`; }
 
 const key = () => 'andanzas.sellos.' + store.get().aid;
 // Stamps won since the last look. The first time on this phone nothing is announced beyond the first few.

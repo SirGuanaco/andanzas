@@ -29,7 +29,7 @@ export function frameImage(src, { title = 'Foto', sizes, object = false, okLabel
   return new Promise((resolve) => {
     let si = object ? 1 : 0, cut = object ? 34 : 0, result = null, done = false;
     const [cv, ctx] = canvas(sizes[si][1], sizes[si][2]);
-    cv.className = 'cropper'; cv.style.aspectRatio = `${sizes[si][1]} / ${sizes[si][2]}`;
+    cv.className = 'cropper'; const K = object ? 6 : 2;     // CSS pixels per drawn pixel: objects are framed under a magnifier
     const ar = () => sizes[si][1] / sizes[si][2];
     const base = () => (src.width / src.height > ar() ? { w: src.height * ar(), h: src.height } : { w: src.width, h: src.width / ar() });
     let z = 1, cx = src.width / 2, cy = src.height / 2, raf = 0;
@@ -37,7 +37,7 @@ export function frameImage(src, { title = 'Foto', sizes, object = false, okLabel
     const render = () => {
       raf = 0; const [, w, ht, colors] = sizes[si];
       result = pixelate(src, box(), { w, h: ht, colors, dither: object ? 0 : 14, cut });
-      cv.width = w; cv.height = ht; ctx.clearRect(0, 0, w, ht); drawPixels(ctx, 0, 0, w, ht, result.pal, result.px);
+      cv.width = w; cv.height = ht; cv.style.width = w * K + 'px'; cv.style.height = ht * K + 'px'; ctx.clearRect(0, 0, w, ht); drawPixels(ctx, 0, 0, w, ht, result.pal, result.px);
     };
     const draw = () => { if (!raf) raf = requestAnimationFrame(render); };
     const pts = new Map(); let last = null;
@@ -56,9 +56,9 @@ export function frameImage(src, { title = 'Foto', sizes, object = false, okLabel
     function setZ(v) { z = Math.max(1, Math.min(6, v)); slider.value = z * 100; draw(); }
 
     const sheet = openSheet({
-      title, className: 'crop',
+      title, className: 'framing',
       render: () => [
-        h('div.cropbox' + (object ? '.checker' : ''), cv), slider,
+        h('div.cropbox' + (object ? '.checker' : ''), { style: { minHeight: Math.max(...sizes.map((s) => s[2])) * K + 28 + 'px' } }, cv), slider,
         h('div.seg', { style: { justifyContent: 'center', marginTop: '12px' } }, sizes.map(([n], i) => h('button.toggle', { type: 'button', 'aria-pressed': String(i === si), onClick: () => { si = i; draw(); sheet.refresh(); } }, n))),
         object ? h('label.field', { style: { marginTop: '16px' } }, h('span.label', null, 'Quitar fondo'), h('input.range', { type: 'range', min: 0, max: 90, value: cut, onInput: (e) => { cut = +e.target.value; draw(); } })) : null,
       ],

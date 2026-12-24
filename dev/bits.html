@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Piezas</title>
+<style>body{background:#6E5F78;font:14px sans-serif;margin:8px;color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}canvas,img{image-rendering:pixelated;margin:0!important;display:block}</style></head>
+<body><script type="module">
+import { Strip } from '../js/scene/strip.js';
+import { Dressing } from '../js/scene/dressing.js';
+import { artURL } from '../js/pixel/art.js';
+import { DEFAULT_LOOKS, randomLook } from '../js/pixel/sprites.js';
+import { pixelText, wrap } from '../js/pixel/text.js';
+const { a, b } = DEFAULT_LOOKS, add = (e) => document.body.append(e);
+add(new Strip([a, b], { place: 'calle', heart: true }).el); add(new Strip([a, b, randomLook(), randomLook('perro')]).el); add(new Strip([a, b, ...Array.from({ length: 11 }, () => randomLook())]).el);
+for (let t = 0; t < 4; t++) add(new Dressing(t % 2 ? b : a, { turn: t }).el); add(new Dressing(randomLook('gato')).el);
+for (const k of ['casa', 'taller', 'sellos', 'mundo', 'dado', 'diario']) { const i = new Image(); i.onload = () => { i.style.width = i.naturalWidth * 2 + 'px'; }; i.src = artURL(k); add(i); }
+await document.fonts.load('22px Cartel').catch(() => 0);
+void pixelText; void wrap;
+</script></body></html>

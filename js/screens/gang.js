@@ -1,10 +1,11 @@
 // Pandilla: the couple and the people (and pets) of your life, their affinity, and the sprite editor.
 import * as store from '../store.js';
-import { h, icon, sprite, hearts, openSheet, toast, confirmDialog, fmtDate, fmtNum, monthLabel } from '../ui.js';
+import { h, icon, sprite, hearts, portrait, openSheet, toast, confirmDialog, fmtDate, fmtNum, monthLabel } from '../ui.js';
 import { nav } from '../nav.js';
-import { OPTIONS, randomLook, spriteURL, normLook, isPet } from '../pixel/sprites.js';
+import { OPTIONS, randomLook, normLook, isPet } from '../pixel/sprites.js';
 import { sfx } from '../sound.js';
-import { heartURL } from '../pixel/icons.js';
+import { Strip } from '../scene/strip.js';
+import { Dressing } from '../scene/dressing.js';
 import { memoryRow } from './diary.js';
 
 let relFilter = null;
@@ -22,18 +23,17 @@ export function gangScreen() {
 
   return h('div.pad',
     h('div.topbar', h('h1', null, 'Pandilla'), h('button.btn.small.yes', { type: 'button', onClick: () => editPerson({}) }, '+ Nuevo')),
-    h('button.couplecard.panel', { type: 'button', style: { width: '100%', textAlign: 'left' }, onClick: () => openCouple() },
-      h('div.duo', h('img.px.h', { src: heartURL(true, 3), alt: '' }), couple.map((p) => sprite(p.look, 64, p.name))),
-      h('div.grow',
-        h('h3', null, couple.map((p) => p.name).join(' y ')),
-        h('p', { style: { fontSize: '15px', marginTop: '4px' } }, days != null ? `${fmtNum(days)} días` : ''),
-        h('p.muted', { style: { fontSize: '15px' } }, `${shared} ${shared === 1 ? 'plan' : 'planes'}`))),
+    h('button.pic-card.panel', { type: 'button', onClick: () => (store.solo() ? openPerson(couple[0].id) : openCouple()) },
+      h('div.strip', new Strip([...couple, ...store.pets().slice(0, 3)].map((p) => p.look), { place: 'calle', heart: couple.length > 1 }).el),
+      h('div.under',
+        h('b', null, couple.map((p) => p.name).join(' y ')),
+        h('span', null, days != null && !store.solo() ? `${fmtNum(days)} ${days === 1 ? 'día' : 'días'}` : `${shared} ${shared === 1 ? 'plan' : 'planes'}`))),
     gang.length ? h('div.filters', { style: { marginTop: '18px' }, role: 'toolbar', 'aria-label': 'Filtrar' },
       h('button.toggle', { type: 'button', 'aria-pressed': String(!relFilter), onClick: () => { relFilter = null; nav.refresh(); } }, 'Todos'),
       store.RELS.filter(([k]) => gang.some((p) => p.rel === k)).map(([k, n]) => h('button.toggle', { type: 'button', 'aria-pressed': String(relFilter === k), onClick: () => { relFilter = relFilter === k ? null : k; nav.refresh(); } }, n))) : null,
     gang.length
       ? h('div.list', { style: { marginTop: '10px' } }, list.map(({ p, st }) => h('button.item.panel', { type: 'button', onClick: () => openPerson(p.id) },
-          sprite(p.look, 48),
+          sprite(p.look),
           h('div.grow',
             h('div.t', null, p.name),
             h('div.s', null, REL_NAMES[p.rel] || 'Otros'),
@@ -46,6 +46,8 @@ export function gangScreen() {
 
 // ---------------------------------------------------------------- person sheet
 export function openPerson(id) {
+  let room = null;
+  const mirror = (look) => { if (!room) room = new Dressing(look); else room.update(look); return h('button.preview', { type: 'button', 'aria-label': 'Girar', onClick: () => room.next() }, room.el); };
   const sheet = openSheet({
     title: store.get().people[id]?.name || 'Personaje',
     render: (sheet) => {
@@ -56,7 +58,7 @@ export function openPerson(id) {
       const plans = isCouple ? store.memories() : store.memories().filter((m) => m.people.includes(id));
       const st = store.personStats(id);
       return [
-        h('div.preview', h('img.px', { src: spriteURL(p.look, 5, 'full'), alt: p.name })),
+        mirror(p.look),
         h('div.row', { style: { justifyContent: 'space-between' } },
           h('div', null, h('h2', null, p.name), !isCouple ? h('p.muted', null, REL_NAMES[p.rel] || 'Otros') : null),
           !isCouple ? hearts(st.hearts, { big: true }) : null),
@@ -67,7 +69,8 @@ export function openPerson(id) {
       ];
     },
   });
-  sheet.onClose = store.subscribe(() => sheet.refresh());
+  const unsub = store.subscribe(() => sheet.refresh());
+  sheet.onClose = () => { unsub(); room?.destroy(); };
   return sheet;
 }
 
@@ -79,8 +82,8 @@ function openCouple() {
   const sheet = openSheet({
     title: 'La pareja',
     render: () => [
-      h('div.row', { style: { gap: '12px', alignItems: 'stretch' } }, couple.map((p, i) => h('div.panel.grow', { style: { padding: '10px', textAlign: 'center' } },
-        h('img.px', { src: spriteURL(store.get().people[p.id].look, 3), width: 72, height: 72, alt: '' }),
+      h('div.row', { style: { gap: '12px', alignItems: 'stretch' } }, couple.map((p, i) => h('div.panel.grow', { style: { padding: '12px 10px', textAlign: 'center' } },
+        sprite(store.get().people[p.id].look),
         h('input.input', { value: d.names[i], 'aria-label': `Nombre ${i + 1}`, maxlength: 24, style: { textAlign: 'center', marginTop: '6px' }, onInput: (e) => { d.names[i] = e.target.value; } }),
         h('button.btn.small.block', { type: 'button', style: { marginTop: '8px' }, onClick: () => editPerson({ id: p.id }) }, 'Aspecto')))),
       h('label.field', { style: { marginTop: '18px' } }, h('span.label', null, 'Juntos desde'),
@@ -106,10 +109,10 @@ export function editPerson({ id = null, onSaved = null, draft = null } = {}) {
   const setLook = (k, v) => { d.look = { ...d.look, [k]: v }; sheet.refresh(); };
   const swatches = (key, colors) => h('div.swatches', colors.map((c) => h('button.swatch', { type: 'button', style: { background: c }, 'aria-label': c, 'aria-pressed': String(d.look[key] === c), onClick: () => setLook(key, c) })), h('label.swatch.more', '+', h('input', { type: 'color', value: /^#/.test(d.look[key] || '') ? d.look[key] : '#ffffff', 'aria-label': 'Otro color', onChange: (e) => setLook(key, e.target.value.toUpperCase()) })));
   // Every option is shown worn, not named.
-  const wear = (key, opts, mode = 'bust') => h('div.wear' + (mode === 'full' ? '.full' : ''), opts.map(([k, n]) => h('button', { type: 'button', 'aria-label': n, title: n, 'aria-pressed': String((d.look[key] || '') === k), onClick: () => setLook(key, k) }, h('img.px', { src: spriteURL({ ...d.look, [key]: k }, 2, mode), alt: '' }))));
+  const wear = (key, opts, mode = 'bust') => h('div.wear' + (mode === 'full' ? '.full' : ''), opts.map(([k, n]) => h('button', { type: 'button', 'aria-label': n, title: n, 'aria-pressed': String((d.look[key] || '') === k), onClick: () => setLook(key, k) }, (mode === 'full' ? sprite : portrait)({ ...d.look, [key]: k }))));
   const opt = (label, ...el) => h('div.opt', h('span.label', null, label), el);
-  let tab = 'pelo', turn = 0;
-  const VIEWS = [{ view: 'front' }, { view: 'side' }, { view: 'back' }, { view: 'front', act: 'cheer', eyes: 'happy' }];
+  let tab = 'pelo';
+  const room = new Dressing(d.look);
 
   const sheet = openSheet({
     title: draft ? 'Tu aspecto' : prev ? prev.name : 'Nuevo personaje', className: 'editor',
@@ -122,11 +125,12 @@ export function editPerson({ id = null, onSaved = null, draft = null } = {}) {
         ropa: () => [opt('Ropa', wear('outfit', OPTIONS.outfit, 'full'), swatches('shirt', OPTIONS.shirt)), opt('Estampado', wear('pattern', OPTIONS.pattern, 'full'), L.pattern && L.pattern !== 'liso' ? swatches('shirt2', OPTIONS.shirt) : null), L.outfit !== 'vestido' ? opt('Pantalón', swatches('pants', OPTIONS.pants)) : null, opt('Zapatos', swatches('shoes', OPTIONS.shoes))],
         extra: () => [opt('Accesorio', wear('acc', OPTIONS.acc, 'full'), L.acc ? swatches('accColor', OPTIONS.shirt) : null), opt('Estatura', wear('size', OPTIONS.size, 'full'))],
       };
+      room.update(L);
       return [
-        h('button.preview', { type: 'button', 'aria-label': 'Girar', onClick: () => { turn = (turn + 1) % VIEWS.length; sheet.refresh(); } }, h('img.px', { src: spriteURL(L, 5, 'full', person || turn !== 2 ? VIEWS[turn] : { view: 'front', act: 'cheer' }), alt: 'Vista previa' })),
+        h('button.preview', { type: 'button', 'aria-label': 'Girar', onClick: () => room.next() }, room.el),
         h('div.row',
           draft ? h('div.grow') : h('input.input.grow', { value: d.name, placeholder: 'Nombre', 'aria-label': 'Nombre', maxlength: 24, onInput: (e) => { d.name = e.target.value; sheet.refreshFoot(); } }),
-          h('button.btn.icon', { type: 'button', 'aria-label': 'Azar', title: 'Azar', onClick: () => { d.look = randomLook(d.look.kind); sfx('spin'); sheet.refresh(); } }, icon('dado', 24))),
+          h('button.btn.icon', { type: 'button', 'aria-label': 'Azar', title: 'Azar', onClick: () => { d.look = randomLook(d.look.kind); sfx('spin'); sheet.refresh(); } }, icon('dado'))),
         !isCouple ? h('div.seg', { style: { marginTop: '14px' } }, store.RELS.map(([k, n]) => h('button.toggle', { type: 'button', 'aria-pressed': String(d.rel === k), onClick: () => {
           d.rel = k;
           if (k === 'mascotas' && person) d.look = randomLook('perro');
@@ -134,7 +138,7 @@ export function editPerson({ id = null, onSaved = null, draft = null } = {}) {
           sheet.refresh();
         } }, n))) : null,
         !person ? [
-          opt('Animal', h('div.wear', OPTIONS.pets.map(([k, n]) => h('button', { type: 'button', 'aria-label': n, title: n, 'aria-pressed': String(L.kind === k), onClick: () => setLook('kind', k) }, h('img.px', { src: spriteURL({ ...L, kind: k }, 2), alt: '' }))))),
+          opt('Animal', h('div.wear', OPTIONS.pets.map(([k, n]) => h('button', { type: 'button', 'aria-label': n, title: n, 'aria-pressed': String(L.kind === k), onClick: () => setLook('kind', k) }, portrait({ ...L, kind: k }))))),
           opt('Pelaje', swatches('fur', OPTIONS.fur)), opt('Manchas', swatches('fur2', OPTIONS.fur)),
         ] : [
           h('div.tabs', { role: 'tablist', style: { marginTop: '16px' } }, Object.entries(TABS).map(([k, n]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), onClick: () => { tab = k; sheet.refresh(); } }, n))),
@@ -154,6 +158,7 @@ export function editPerson({ id = null, onSaved = null, draft = null } = {}) {
       toast(id ? 'Guardado' : `¡${d.name.trim()} se une a la pandilla!`);
       onSaved && onSaved(newId);
     } }, 'Guardar'),
+    onClose: () => room.destroy(),
   });
   return sheet;
 }

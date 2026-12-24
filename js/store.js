@@ -49,7 +49,9 @@ export function hydrateMeta(d) {
     const p = d.profiles?.[id] || {};
     coupleMap[id] = { id, name: p.name || '…', look: p.look || DEFAULT_LOOKS.a, rel: 'pareja' };
   }
-  state.couple = { a: d.members[0], b: d.members[1], since: d.since || '' };
+  // Your own world has you in both seats.
+  state.solo = d.members[0] === d.members[1];
+  state.couple = { a: d.members[0], b: state.solo ? null : d.members[1], since: d.since || '' };
   const c = d.city || null;
   if (!c || !state.city || c.createdAt !== state.city.createdAt || c.name !== state.city.name) state.city = c;
   state.home = d.home || null;
@@ -63,9 +65,11 @@ export function hydrateCol(col, items) {
 }
 
 // ---------------------------------------------------------------- andanza settings
+export const solo = () => !!state.solo;
+export const us = (two, one) => (state.solo ? one : two);        // the same phrase for a couple and for one
 export function setSince(since) { state.couple.since = since; sink?.meta({ since }); emit(); }
-export function setCity(city) {
-  state.city = city; state.home = { lat: city.lat, lon: city.lon };
+export function setCity(city, home = null) {
+  state.city = city; state.home = home || { lat: city.lat, lon: city.lon };
   sink?.meta({ city, home: state.home }); emit();
 }
 // Same place, better drawing: the house stays where it is.
@@ -78,7 +82,10 @@ export const exportData = () => JSON.stringify({ app: 'andanzas', v: 2, couple: 
 // Adds what a copy holds without touching what is already here. `d` has gone through clean.js.
 export function importData(d) {
   let n = 0;
-  const [oldA, oldB] = d.couple, ids = { [oldA]: state.couple.a, [oldB]: state.couple.b };
+  // Who is who: people already here keep their id, and the others take the seats left (a lost account, say).
+  const here = [state.couple.a, state.couple.b].filter(Boolean), then = d.couple.filter(Boolean), ids = {};
+  const left = here.filter((x) => !then.includes(x)).sort((x) => (then.length < 2 && x === state.me ? -1 : 0));
+  for (const x of then) if (!here.includes(x) && left.length) ids[x] = left.shift();
   const swap = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [ids[k] || k, v]));
   for (const x of d.people) if (!gangMap[x.id]) { gangMap[x.id] = x; sink?.put('people', x.id, x); n++; }
   for (const col of ['places', 'stuff', 'photos']) for (const x of d[col]) if (!state[col][x.id]) { state[col][x.id] = x; sink?.put(col, x.id, x); n++; }
@@ -215,7 +222,7 @@ export function daysTogether() {
 
 // Everything the scene engine needs to draw a plan. The couple goes first.
 export function castOf(people = []) {
-  return [...couplePeople(), ...people.map((id) => state.people[id]).filter((p) => p && p.rel !== 'pareja')].map((p) => ({ id: p.id, look: p.look, name: p.name }));
+  return [...couplePeople(), ...people.map((id) => state.people[id]).filter((p) => p && p.rel !== 'pareja')].map((p) => ({ id: p.id, look: p.look, name: p.name, ...(state.solo ? { solo: true } : {}) }));
 }
 export function sceneOf(p) {
   const pl = state.places[p.placeId], room = p.room && state.stuff[p.room];

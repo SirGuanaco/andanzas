@@ -1,26 +1,30 @@
 // Interactive map: pan, zoom, places with their characters, missions, fog, celebrations.
-import { rect } from '../pixel/core.js';
+// The canvas has one pixel per drawn pixel (2 CSS px). Zooming out never shrinks the drawing: each
+// level is a map of its own, with tiles of 16, 8, 4 or 2 pixels.
+import { rect, INK } from '../pixel/core.js';
+import { pixelText } from '../pixel/text.js';
 import { charCanvas, isPet } from '../pixel/sprites.js';
 import { drawHeart, drawIcon } from '../pixel/icons.js';
 import { renderTerrain, renderFog, TS } from './render.js';
+import { renderFar, farFog } from './far.js';
 import { landmark, homeMark } from './landmark.js';
 import { findPath, nearestWalkable } from './path.js';
 import { decode } from './osm.js';
 import { sfx } from '../sound.js';
 
-const SCALES = [0.25, 0.5, 1, 2, 3];
+const TILES = [2, 4, 8, 16], NEAR = 3, PX = 2;
 
 export class MapView {
   constructor({ onSelect, onPick } = {}) {
     this.el = document.createElement('div');
     this.el.className = 'mapview';
     this.cv = document.createElement('canvas');
-    this.cv.setAttribute('aria-label', 'Mapa de vuestra ciudad');
+    this.cv.setAttribute('aria-label', 'Mapa de la ciudad');
     this.cv.setAttribute('role', 'img');
     this.el.append(this.cv);
     this.ctx = this.cv.getContext('2d');
     this.onSelect = onSelect; this.onPick = onPick;
-    this.zi = 3; this.cam = [0, 0]; this.places = []; this.missions = []; this.home = null;
+    this.zi = NEAR; this.cam = [0, 0]; this.places = []; this.missions = []; this.home = null;
     this.selected = null; this.frame = 0; this.fx = []; this.picking = false;
     this.pointers = new Map();
     this._bind();
@@ -29,7 +33,9 @@ export class MapView {
     new ResizeObserver(() => this.resize()).observe(this.el);
   }
 
-  get scale() { return SCALES[this.zi]; }
+  // Drawn pixels per pixel of the near map, and whether we are in it.
+  get k() { return TILES[this.zi] / TS; }
+  get near() { return this.zi === NEAR; }
 
   // env: { moment, season, xmas }
   setCity(city, env = {}) {
@@ -38,14 +44,17 @@ export class MapView {
     if (this.city !== city) { this.player = null; this.fogMask = null; }
     this.city = city; this.env = env; this.envKey = key; this.grid = decode(city.grid);
     const t = renderTerrain(city, env);
-    this.terrain = t.cv; this.water = t.water;
-    this.fog = this.fogMask ? renderFog(city, this.fogMask, env.moment === 'noche') : null;
+    this.land = { 3: t.cv }; this.water = t.water; this.fogs = {};
     this.draw();
   }
 
-  setFog(mask) { if (this.city) { this.fogMask = mask; this.fog = renderFog(this.city, mask, this.env?.moment === 'noche'); this.draw(); } }
+  setFog(mask) { if (this.city) { this.fogMask = mask; this.fogs = {}; this.draw(); } }
+  // Each level is drawn the first time it is needed.
+  terrainAt(i) { return this.land[i] || (this.land[i] = renderFar(this.city, this.env, TILES[i])); }
+  fogAt(i) { const n = this.env?.moment === 'noche'; return this.fogMask && (this.fogs[i] || (this.fogs[i] = i === NEAR ? renderFog(this.city, this.fogMask, n) : farFog(this.city, this.fogMask, n, TILES[i]))); }
 
-  setData({ places = [], missions = [], home = null, walkers = [] }) {
+  setData({ places = [], missions = [], home = null, walkers = [], pair = true }) {
+    this.pair = pair;
     this.places = places; this.missions = missions; this.home = home; this.walkers = walkers;
     if (!this.player && this.city) this.placePlayer(home ? [home.tx, home.ty] : places[0] ? [places[0].tx, places[0].ty] : [this.city.w / 2 | 0, this.city.h / 2 | 0]);
     if (this.selected && !places.find((p) => p.id === this.selected)) this.selected = null;
@@ -53,11 +62,11 @@ export class MapView {
   }
 
   resize() {
-    const r = this.el.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
-    this.w = r.width; this.h = r.height; this.dpr = dpr;
-    this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr);
-    this.cv.style.width = r.width + 'px'; this.cv.style.height = r.height + 'px';
-    this.draw();
+    const w = Math.ceil(this.el.clientWidth / PX), h = Math.ceil(this.el.clientHeight / PX); if (!w || !h) return;
+    this.w = w; this.h = h;
+    if (this.cv.width !== w) this.cv.width = w; if (this.cv.height !== h) this.cv.height = h;
+    this.cv.style.width = w * PX + 'px'; this.cv.style.height = h * PX + 'px';
+    this.clamp(); this.draw();
   }
 
   centerOnTile(tx, ty, animate = false) {
@@ -76,7 +85,7 @@ export class MapView {
   }
 
   setZoom(i, anchor) {
-    const zi = Math.max(0, Math.min(SCALES.length - 1, i));
+    const zi = Math.max(0, Math.min(NEAR, i));
     if (zi === this.zi) return;
     if (anchor) {
       const before = this.toWorld(anchor[0], anchor[1]);
@@ -92,13 +101,13 @@ export class MapView {
 
   clamp() {
     if (!this.city) return;
-    const s = this.scale, W = this.city.w * TS, H = this.city.h * TS, hw = this.w / 2 / s, hh = this.h / 2 / s;
+    const s = this.k, W = this.city.w * TS, H = this.city.h * TS, hw = this.w / 2 / s, hh = this.h / 2 / s;
     this.cam[0] = W < hw * 2 ? W / 2 : Math.max(hw, Math.min(W - hw, this.cam[0]));
     this.cam[1] = H < hh * 2 ? H / 2 : Math.max(hh, Math.min(H - hh, this.cam[1]));
   }
 
-  toScreen(wx, wy) { const s = this.scale; return [(wx - this.cam[0]) * s + this.w / 2, (wy - this.cam[1]) * s + this.h / 2]; }
-  toWorld(sx, sy) { const s = this.scale; return [(sx - this.w / 2) / s + this.cam[0], (sy - this.h / 2) / s + this.cam[1]]; }
+  // Positions on the canvas are in drawn pixels.
+  toWorld(sx, sy) { const s = this.k; return [(sx - this.w / 2) / s + this.cam[0], (sy - this.h / 2) / s + this.cam[1]]; }
   centerTile() { return [this.cam[0] / TS, this.cam[1] / TS]; }
 
   // ---------------------------------------------------------------- drawing
@@ -106,30 +115,42 @@ export class MapView {
     const ctx = this.ctx;
     if (!ctx || !this.w) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#F4F0FA'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
-    if (!this.terrain) return;
-    const s = this.scale, d = this.dpr;
-    ctx.setTransform(s * d, 0, 0, s * d, (this.w / 2 - this.cam[0] * s) * d, (this.h / 2 - this.cam[1] * s) * d);
-    ctx.imageSmoothingEnabled = s < 1;
-    ctx.drawImage(this.terrain, 0, 0);
-    if (this.fog) { ctx.globalAlpha = 0.94; ctx.drawImage(this.fog, 0, 0); ctx.globalAlpha = 1; }
+    ctx.fillStyle = this.env?.moment === 'noche' ? '#9A98C8' : '#F4F0FA'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
+    if (!this.city) return;
+    const s = this.k, fog = this.fogAt(this.zi);
+    ctx.setTransform(1, 0, 0, 1, Math.round(this.w / 2 - this.cam[0] * s), Math.round(this.h / 2 - this.cam[1] * s));
     ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.terrainAt(this.zi), 0, 0);
+    if (fog) ctx.drawImage(fog, 0, 0);
     const f = this.frame, bob = Math.floor(f / 3) % 2;
-    if (s >= 1) this.drawWater(ctx, f);
+    if (!this.near) { this.drawFar(ctx, bob); ctx.setTransform(1, 0, 0, 1, 0, 0); if (this.picking) this.drawCrosshair(ctx); return; }
+    this.drawWater(ctx, f);
     const items = [];
     if (this.home && !this.places.some((p) => Math.abs(p.tx - this.home.tx) < 2 && Math.abs(p.ty - this.home.ty) < 2)) items.push({ y: this.home.ty * TS + 6, draw: () => this.drawHome(ctx, bob) });
     for (const p of this.places) items.push({ y: p.ty * TS + 14, draw: () => this.drawPlace(ctx, p) });
-    if (s >= 1) for (const w of this.walkersAt()) items.push({ y: w.y, draw: () => this.drawWalker(ctx, w) });
+    for (const w of this.walkersAt()) items.push({ y: w.y, draw: () => this.drawWalker(ctx, w) });
     items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
     for (const m of this.missions) this.drawMission(ctx, m, bob);
     this.drawFx(ctx);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (this.picking) this.drawCrosshair(ctx);
-    this.onDraw && this.onDraw();
+  }
+
+  // From afar: a flag per place, your house, and the two of you as big as the houses, like in the
+  // old adventures.
+  drawFar(ctx, bob) {
+    const s = this.k, at = (o) => [Math.round((o.tx * TS + TS / 2) * s), Math.round((o.ty * TS + TS / 2) * s)], items = [];
+    for (const p of this.places) { const [x, y] = at(p), sel = this.selected === p.id; items.push([y, () => { const u = sel ? bob : 0; rect(ctx, x - 1, y - 4, 2, 5, INK); rect(ctx, x - 7, y - 19 - u, 14, 16, INK); rect(ctx, x - 8, y - 18 - u, 16, 14, INK); rect(ctx, x - 7, y - 18 - u, 14, 14, sel ? '#F7CF4A' : '#FFF6E3'); drawIcon(ctx, p.type || 'cena', x - 6, y - 17 - u); }]); }
+    if (this.home) { const [x, y] = at(this.home); items.push([y, () => { rect(ctx, x - 7, y - 13, 14, 16, INK); rect(ctx, x - 8, y - 12, 16, 14, INK); rect(ctx, x - 7, y - 12, 14, 14, '#F9A8C0'); drawIcon(ctx, 'casa', x - 6, y - 11); }]); }
+    items.sort((a, b) => a[0] - b[0]).forEach((q) => q[1]());
+    for (const m of this.missions) { const [x, y] = at(m); drawIcon(ctx, 'mision', x - 6, y - 12 - bob); }
+    const p = this.player; if (!p || this.picking || this.zi === 0) return;
+    const X = Math.round(p.x * s), Y = Math.round(p.y * s), two = this.walkers.slice(0, this.pair ? 2 : 1);
+    two.forEach((look, i) => { const x = X + (two.length > 1 ? i * 13 - 6 : 0); ctx.fillStyle = 'rgba(42,31,45,.25)'; ctx.fillRect(x - 6, Y, 12, 2); ctx.drawImage(charCanvas(look, { bob: Math.floor((this.frame + i * 9) / 5) % 2 || undefined }), x - 12, Y - 30); });
   }
 
   drawWater(ctx, f) {
-    const s = this.scale, x0 = this.cam[0] - this.w / 2 / s - TS, x1 = this.cam[0] + this.w / 2 / s, y0 = this.cam[1] - this.h / 2 / s - TS, y1 = this.cam[1] + this.h / 2 / s;
+    const x0 = this.cam[0] - this.w / 2 - TS, x1 = this.cam[0] + this.w / 2, y0 = this.cam[1] - this.h / 2 - TS, y1 = this.cam[1] + this.h / 2;
     ctx.fillStyle = this.env?.moment === 'noche' ? 'rgba(190,200,255,.5)' : 'rgba(255,255,255,.75)';
     for (const [tx, ty] of this.water) {
       const x = tx * TS, y = ty * TS; if (x < x0 || x > x1 || y < y0 || y > y1) continue;
@@ -138,8 +159,7 @@ export class MapView {
   }
 
   drawPlace(ctx, p) {
-    const s = this.scale, cx = p.tx * TS + TS / 2, cy = p.ty * TS + TS / 2;
-    if (s < 1) { const k = 1 / s; ctx.save(); ctx.translate(cx, cy); ctx.scale(k * 0.9, k * 0.9); rect(ctx, -8, -8, 16, 16, '#2A1F2D'); rect(ctx, -7, -7, 14, 14, '#FFF6E3'); drawIcon(ctx, p.type || 'cena', -6, -6); ctx.restore(); return; }
+    const cx = p.tx * TS + TS / 2, cy = p.ty * TS + TS / 2;
     const sel = this.selected === p.id, atHome = !!this.home && Math.abs(p.tx - this.home.tx) < 2 && Math.abs(p.ty - this.home.ty) < 2, lm = atHome ? homeMark(this.env?.moment !== 'mañana') : landmark(p.venue, p.type), base = cy - 2, here = this.playerNear(cx, cy + 12);
     if (sel) { ctx.fillStyle = 'rgba(247,207,74,.55)'; ctx.fillRect(cx - 26, cy - 6, 52, 22); ctx.fillRect(cx - 24, cy + 16, 48, 2); ctx.fillRect(cx - 24, cy - 8, 48, 2); }
     ctx.fillStyle = 'rgba(42,31,45,.2)'; ctx.fillRect(cx - lm.width / 2 + 3, base - 1, lm.width - 6, 3);
@@ -153,12 +173,11 @@ export class MapView {
     const bx = Math.round(cx - 11), by = base - lm.height - 11;
     rect(ctx, bx + 1, by, 21, 12, '#2A1F2D'); rect(ctx, bx, by + 1, 23, 10, '#2A1F2D'); rect(ctx, bx + 1, by + 1, 21, 10, '#FFF6E3');
     drawHeart(ctx, bx + 2, by + 2);
-    ctx.fillStyle = '#2A1F2D'; ctx.font = '8px Silkscreen, monospace'; ctx.textBaseline = 'top'; ctx.fillText(String(Math.min(p.count, 99)), bx + 13, by + 2);
+    pixelText(ctx, Math.min(p.count, 99), bx + 17, by + 9, 'mini', INK, 'center');
   }
 
   drawHome(ctx, bob) {
-    const hm = this.home, s = this.scale, cx = hm.tx * TS + TS / 2, cy = hm.ty * TS + TS / 2, cv = homeMark(this.env?.moment !== 'mañana');
-    if (s < 1) { const k = 1 / s; ctx.save(); ctx.translate(cx, cy); ctx.scale(k * 0.8, k * 0.8); ctx.drawImage(cv, -22, -24); ctx.restore(); return; }
+    const hm = this.home, cx = hm.tx * TS + TS / 2, cy = hm.ty * TS + TS / 2, cv = homeMark(this.env?.moment !== 'mañana');
     ctx.fillStyle = 'rgba(42,31,45,.2)'; ctx.fillRect(cx - 19, cy + 3, 38, 3); ctx.drawImage(cv, Math.round(cx - 22), cy - 36);
     if (bob) { ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillRect(cx + 9, cy - 38, 3, 2); ctx.fillRect(cx + 11, cy - 41, 3, 2); }
   }
@@ -185,7 +204,7 @@ export class MapView {
     ctx.fillStyle = 'rgba(42,31,45,.25)'; ctx.fillRect(Math.round(w.x) - 6, Math.round(w.y), 12, 2);
     const o = p.moving ? { view: w.view, act: 'walk', f: step } : { view: 'front', bob: Math.floor(k / 5) % 2 || undefined, eyes: k % 29 < 1 ? 'closed' : 'open' };
     ctx.drawImage(charCanvas(w.look, { ...o, flip: !!w.flip && w.view === 'side' }), Math.round(w.x) - 12, Math.round(w.y) - 30);
-    if (!p.moving && w.i === 0 && this.walkers.length > 1) drawHeart(ctx, Math.round(w.x) + 3, Math.round(w.y) - 41 - (Math.floor(f / 3) % 2));
+    if (!p.moving && w.i === 0 && this.pair) drawHeart(ctx, Math.round(w.x) + 3, Math.round(w.y) - 41 - (Math.floor(f / 3) % 2));
   }
   // Walks to a tile along the streets, the camera following. Resolves true on arrival.
   walkTo(tx, ty) {
@@ -208,7 +227,7 @@ export class MapView {
           d -= m || 1; p.trail.push([p.x, p.y, p.view, p.flip]); if (p.trail.length > 90) p.trail.shift();
           if (Math.abs(gx - p.x) < 0.02 && Math.abs(gy - p.y) < 0.02) { p.path.shift(); if (acc++ % 2 === 0) sfx('step'); }
         }
-        const s = this.scale, mx = this.w / 2 / s - 60, my = this.h / 2 / s - 90;
+        const s = this.k, mx = this.w / 2 / s - 50, my = this.h / 2 / s - 80;
         if (!this.pointers.size) { if (p.x > this.cam[0] + mx) this.cam[0] = p.x - mx; if (p.x < this.cam[0] - mx) this.cam[0] = p.x + mx; if (p.y > this.cam[1] + my) this.cam[1] = p.y - my; if (p.y < this.cam[1] - my) this.cam[1] = p.y + my; this.clamp(); }
         if (p.path.length) { this.draw(); requestAnimationFrame(step); return; }
         p.rest = {}; this.walkersAt(); let left = 0; this.walkers.forEach((look, i) => { if (!i) return; left += isPet(look) ? 13 : 14; const q = p.trail[p.trail.length - left]; p.rest[i] = q ? { x: q[0], y: q[1] } : { x: p.x + 14, y: p.y }; });
@@ -219,19 +238,14 @@ export class MapView {
   }
 
   drawMission(ctx, m, bob) {
-    const s = this.scale, cx = m.tx * TS + TS / 2 + (s < 1 ? 0 : m.dx || 0), cy = m.ty * TS + 6;
-    const k = s < 1 ? 1 / s : 1;
-    ctx.save(); ctx.translate(cx, cy - (s < 1 ? 0 : 22)); ctx.scale(k, k);
-    drawIcon(ctx, 'mision', -6, -6 - bob);
-    ctx.restore();
+    drawIcon(ctx, 'mision', m.tx * TS + TS / 2 + (m.dx || 0) - 6, m.ty * TS - 22 - bob);
   }
 
   drawCrosshair(ctx) {
-    const d = this.dpr, x = (this.w / 2) * d, y = (this.h / 2) * d, r = 14 * d;
-    ctx.fillStyle = '#2A1F2D';
-    ctx.fillRect(x - r, y - 2 * d, r * 2, 4 * d); ctx.fillRect(x - 2 * d, y - r, 4 * d, r * 2);
-    ctx.fillStyle = '#F7CF4A';
-    ctx.fillRect(x - r + d, y - d, r * 2 - 2 * d, 2 * d); ctx.fillRect(x - d, y - r + d, 2 * d, r * 2 - 2 * d);
+    const x = Math.round(this.w / 2), y = Math.round(this.h / 2);
+    for (const [a, b, c, d] of [[-11, -2, 8, 3], [4, -2, 8, 3], [-1, -12, 3, 8], [-1, 3, 3, 8]]) rect(ctx, x + a, y + b, c, d, INK);
+    for (const [a, b, c, d] of [[-10, -1, 6, 1], [5, -1, 6, 1], [0, -11, 1, 6], [0, 4, 1, 6]]) rect(ctx, x + a, y + b, c, d, '#F7CF4A');
+    rect(ctx, x, y - 1, 1, 1, INK);
   }
 
   // ---------------------------------------------------------------- celebrations
@@ -261,11 +275,11 @@ export class MapView {
 
   // ---------------------------------------------------------------- input
   hit(sx, sy) {
-    const [wx, wy] = this.toWorld(sx, sy), s = this.scale;
+    const [wx, wy] = this.toWorld(sx, sy), s = this.k;
     let best = null, bd = Infinity;
     for (const p of [...this.places, ...this.missions.map((m) => ({ ...m, mission: true }))]) {
-      const cx = p.tx * TS + TS / 2 + (p.mission && s >= 1 ? p.dx || 0 : 0), cy = p.ty * TS + (p.mission ? -12 : -2);
-      const r = s < 1 ? 14 / s : p.mission ? 13 : 24;
+      const cx = p.tx * TS + TS / 2 + (p.mission && this.near ? p.dx || 0 : 0), cy = this.near ? p.ty * TS + (p.mission ? -12 : -2) : p.ty * TS + TS / 2 - 8 / s;
+      const r = this.near ? (p.mission ? 13 : 24) : 13 / s;
       const dd = Math.hypot(wx - cx, wy - cy);
       if (dd < r && dd < bd) { bd = dd; best = p; }
     }
@@ -273,17 +287,17 @@ export class MapView {
   }
 
   _bind() {
-    const cv = this.cv;
+    const cv = this.cv, at = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * this.w, ((e.clientY - r.top) / r.height) * this.h]; };
     let start = null, moved = false, pinch0 = null;
     cv.addEventListener('pointerdown', (e) => {
       cv.setPointerCapture(e.pointerId);
-      this.pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
-      if (this.pointers.size === 1) { start = [e.offsetX, e.offsetY, this.cam[0], this.cam[1]]; moved = false; }
+      const q = at(e); this.pointers.set(e.pointerId, q);
+      if (this.pointers.size === 1) { start = [q[0], q[1], this.cam[0], this.cam[1]]; moved = false; }
       if (this.pointers.size === 2) { const [a, b] = [...this.pointers.values()]; pinch0 = [Math.hypot(a[0] - b[0], a[1] - b[1]), this.zi]; }
     });
     cv.addEventListener('pointermove', (e) => {
       if (!this.pointers.has(e.pointerId)) return;
-      this.pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+      const q = at(e); this.pointers.set(e.pointerId, q);
       if (this.pointers.size === 2 && pinch0) {
         const [a, b] = [...this.pointers.values()], dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
         const steps = Math.round(Math.log2(dist / pinch0[0]));
@@ -291,9 +305,9 @@ export class MapView {
         moved = true; return;
       }
       if (!start) return;
-      const dx = e.offsetX - start[0], dy = e.offsetY - start[1];
-      if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
-      if (moved) { this.cam = [start[2] - dx / this.scale, start[3] - dy / this.scale]; this.clamp(); this.draw(); }
+      const dx = q[0] - start[0], dy = q[1] - start[1];
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      if (moved) { this.cam = [start[2] - dx / this.k, start[3] - dy / this.k]; this.clamp(); this.draw(); }
     });
     const end = (e) => {
       if (!this.pointers.has(e.pointerId)) return;
@@ -301,12 +315,12 @@ export class MapView {
       if (this.pointers.size < 2) pinch0 = null;
       if (this.pointers.size === 0) {
         if (!moved && start && !this.picking) {
-          const p = this.hit(e.offsetX, e.offsetY);
+          const q = at(e), p = this.hit(q[0], q[1]);
           this.selected = p && !p.mission ? p.id : null;
           this.draw();
           this.onSelect && this.onSelect(p);
-          const [wx, wy] = this.toWorld(e.offsetX, e.offsetY), onHome = this.home && this.scale >= 1 && !p && Math.abs(wx - this.home.tx * TS - 8) < 20 && wy < this.home.ty * TS + 12 && wy > this.home.ty * TS - 28;
-          if (onHome) { this.walkTo(this.home.tx, this.home.ty + 1).then((ok) => ok && this.onHome && this.onHome()); } else if (this.scale >= 1 && this.city) { const id = p && !p.mission ? p : null; this.walkTo(id ? id.tx : Math.floor(wx / TS), id ? id.ty + 1 : Math.floor(wy / TS)); }
+          const [wx, wy] = this.toWorld(q[0], q[1]), onHome = this.home && this.near && !p && Math.abs(wx - this.home.tx * TS - 8) < 20 && wy < this.home.ty * TS + 12 && wy > this.home.ty * TS - 28;
+          if (onHome) { this.walkTo(this.home.tx, this.home.ty + 1).then((ok) => ok && this.onHome && this.onHome()); } else if (this.zi >= 2 && this.city) { const id = p && !p.mission ? p : null; this.walkTo(id ? id.tx : Math.floor(wx / TS), id ? id.ty + 1 : Math.floor(wy / TS)); }
         }
         start = null;
         if (this.picking && moved) this.onPick && this.onPick(this.centerTile());
@@ -317,10 +331,8 @@ export class MapView {
     };
     cv.addEventListener('pointerup', end);
     cv.addEventListener('pointercancel', end);
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); this.setZoom(this.zi + (e.deltaY < 0 ? 1 : -1), [e.offsetX, e.offsetY]); }, { passive: false });
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); this.setZoom(this.zi + (e.deltaY < 0 ? 1 : -1), at(e)); }, { passive: false });
   }
-
-  screenOf(p) { return this.toScreen(p.tx * TS + TS / 2, p.ty * TS); }
 
   destroy() { clearInterval(this._tick); }
 }

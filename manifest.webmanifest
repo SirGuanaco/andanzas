@@ -1,16 +1,19 @@
 {
   "name": "Andanzas",
   "short_name": "Andanzas",
-  "description": "El mapa pixel art de vuestros planes en pareja.",
+  "description": "El mapa pixel art de tus planes, a tu aire o en pareja.",
   "lang": "es",
+  "id": "/andanzas/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#2A1F2D",
-  "theme_color": "#2A1F2D",
+  "categories": ["games", "lifestyle"],
+  "background_color": "#3C9C8E",
+  "theme_color": "#2C776C",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

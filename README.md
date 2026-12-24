@@ -1,12 +1,14 @@
 # Andanzas
 
-Diario de planes en pareja con estética pixel art. Apuntáis cada plan (dónde, cuándo, quién vino, qué fue) y vuestra ciudad, dibujada a partir de OpenStreetMap, se va llenando de recuerdos con los personajes que estuvieron.
+Diario de planes con estética pixel art, a tu aire o en pareja. Apuntas cada plan (dónde, cuándo, quién vino, qué fue) y tu ciudad, dibujada a partir de OpenStreetMap, se va llenando de recuerdos con los personajes que estuvieron.
 
 **https://sirguanaco.github.io/andanzas/**
 
 ## Instalarla en el móvil
 
-Es una web instalable (PWA). Abrid la dirección (Safari en iPhone, Chrome en Android) → menú → «Añadir a pantalla de inicio», y entrad siempre desde el icono.
+Es una web instalable (PWA). Abrid la dirección (Safari en iPhone, Chrome en Android) → menú → «Añadir a pantalla de inicio», y entrad siempre desde el icono. El botón «Instalar» de la app lo hace solo en Android y enseña los dos pasos en iPhone.
+
+Para pasársela a alguien: «Compartir» o «QR» en Ajustes. El enlace lleva vuestro código (`?c=ABC123`) y, al abrirlo, la otra persona llega directa a la invitación.
 
 ## Probarla en el ordenador
 
@@ -18,6 +20,7 @@ python dev/serve.py 5174
 
 - http://localhost:5174 → la app real
 - http://localhost:5174/?demo → una Andanza de ejemplo ya llena, que no guarda nada
+- http://localhost:5174/?demo=solo → un mundo de una sola persona
 - http://localhost:5174/?demo=vacio → una recién empezada
 
 El modo de ejemplo solo existe en `localhost`.
@@ -25,9 +28,9 @@ El modo de ejemplo solo existe en `localhost`.
 ## Cómo empieza
 
 1. **¿Quién eres?** Nombre y personaje. Se crea una cuenta anónima y un **código personal** de 6 letras y números.
-2. **Tu código.** Se lo pasas a tu pareja o escribes el suyo, ponéis la fecha y **Empezar Andanza**.
-3. Al otro le llega la invitación: **¡Vamos!**
-4. **¿Dónde vivís?** Elige cualquiera de los dos.
+2. **Mi mundo** o **En pareja**. Se pueden tener los dos, y cambiar cuando se quiera desde el botón con tu cara.
+   - *Mi mundo*: eliges ciudad y a jugar.
+   - *En pareja*: le pasas tu código o escribes el suyo, ponéis la fecha y **Empezar Andanza**. Al otro le llega la invitación (**¡Vamos!**) y cualquiera de los dos elige la ciudad.
 
 ## Qué hay
 
@@ -48,6 +51,15 @@ No usa inteligencia artificial ni en el móvil ni en un servidor. Una escena es 
 
 Las fotos se convierten en píxeles dentro del móvil (`js/studio/pixelate.js`): se reducen, se les calcula una paleta corta y el original se descarta.
 
+## La regla del píxel
+
+Todo se dibuja al mismo tamaño: **1 píxel dibujado = 2 píxeles CSS**, sin excepción, en personajes, mapa, locales, paisajes, iconos, marcos y letras. Nada se estira ni se encoge; si no cabe, se recorta. `js/scale.js` ajusta la página para que cada píxel caiga en un número entero de puntos de la pantalla.
+
+- Contorno oscuro (`INK`), luz arriba a la izquierda y dos o tres tonos por color, igual que los personajes. La base está en `js/pixel/art.js` y `js/pixel/paint.js`.
+- Los exteriores se ven desde arriba, con suelo hasta el borde y fondo construido (casas, setos, mar, montaña): nada de una franja de cielo sobre otra de césped. Están en `js/scene/terrain.js` y `js/scene/outdoors.js`.
+- Letras: 16 px (Etiqueta), 22 px (Andanza) y 44 px (Cartel), que son los tamaños en los que su píxel mide 2.
+- Para revisarlo: `/dev/scenes.html` (locales), `/dev/outs.html` (exteriores) y `/dev/bits.html` (piezas).
+
 ## Datos y privacidad
 
 Se guarda en **Firebase** (proyecto `andanzas-4549a`, Firestore en Madrid, plan gratuito). Funciona sin conexión y se envía al volver internet.
@@ -57,7 +69,7 @@ Se guarda en **Firebase** (proyecto `andanzas-4549a`, Firestore en Madrid, plan 
 | `users/{uid}` | tu nombre, aspecto y código | solo tú |
 | `codes/{código}` | a quién pertenece cada código | cualquiera puede buscar un código concreto (no listarlos); solo su dueño lo cambia |
 | `invites/{id}` | invitaciones | quien invita y quien recibe |
-| `andanzas/{id}` y dentro `people`, `places`, `plans`, `stuff`, `photos`, `cities` | la pareja, la casa, la pandilla, los sitios, los planes, las creaciones, las fotos pixeladas y los mapas de viajes | solo los dos miembros |
+| `andanzas/{id}` y dentro `people`, `places`, `plans`, `stuff`, `photos`, `cities` | la pareja, la casa, la pandilla, los sitios, los planes, las creaciones, las fotos pixeladas y los mapas de viajes | solo sus miembros (en un mundo propio, los dos asientos son la misma persona) |
 
 Las reglas están en `firestore.rules`. La configuración de `js/firebase-config.js` es pública por diseño: lo que protege los datos son esas reglas.
 
@@ -79,9 +91,9 @@ Las reglas están en `firestore.rules`. La configuración de `js/firebase-config
   - Pueden cortar el acceso sin avisar. La app limita cada móvil por separado, no la suma de todos: vale para unas pocas parejas, pero si crece hay que cambiar de proveedor o montar un servidor propio (`js/map/osm.js`).
 - **Overpass API** (datos del mapa): gratuito, para uso moderado. Se consulta una vez por ciudad.
 - Datos del mapa © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), licencia ODbL. La cita debe seguir visible en el mapa.
-- **Google Fonts** (Pixelify Sans y Silkscreen, licencia OFL) y **GitHub Pages** ven la dirección IP de quien entra.
+- **GitHub Pages** ve la dirección IP de quien entra.
 
-Los dibujos, los números y los sonidos son propios y se generan por código. No añadáis marcas, logotipos ni personajes de otros.
+Los dibujos, el logo, las tipografías y los sonidos son propios y se generan por código. No añadáis marcas, logotipos ni personajes de otros.
 
 ## Estructura
 
@@ -93,16 +105,16 @@ js/clean.js           revisa todo lo que entra desde archivos
 js/cloud.js           Firebase: cuenta, código, invitaciones, sincronización, borrado
 js/album.js           sellos
 js/sound.js           efectos y música, sintetizados
-js/pixel/             personajes, iconos y objetos, dibujados por código
+js/pixel/             personajes, iconos, objetos, la marea de la portada y el QR
 js/scene/             motor de escenas
 js/studio/            taller: editor de locales, dibujo, fotos a píxeles
 js/map/               OpenStreetMap → casillas → mapa, caminos y edificios
 js/world/             mapamundi
 js/screens/           cada pantalla
-dev/                  servidor local, datos de ejemplo, páginas de prueba, generador de los números
+dev/                  servidor local, datos de ejemplo, páginas de prueba, make-font.py (tipografías) y make-logo.py (logo e iconos)
 ```
 
-**Al publicar cambios hay que subir la versión de `sw.js`** (`andanzas-v4` → `v5`…): los móviles abren la copia guardada y solo bajan archivos nuevos cuando cambia. Un archivo nuevo va además en su lista. En el ordenador ese modo está apagado; se prueba con `?sw`.
+**Al publicar cambios hay que subir la versión de `sw.js`** (`andanzas-v5` → `v6`…): los móviles abren la copia guardada y solo bajan archivos nuevos cuando cambia. Un archivo nuevo va además en su lista. En el ordenador ese modo está apagado; se prueba con `?sw`.
 
 ## Próximo
 

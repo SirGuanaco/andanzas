@@ -10,14 +10,15 @@ const C = {
   sand: '#F3E1A6', sandd: '#E2C985', road: '#A8A2B6', roadd: '#8D879E', dash: '#F7EFD8', walk: '#EFE1BC', walkd: '#D6C294',
   stone: '#E6DCCC', stoned: '#D2C4AE', pitch: '#7BC66A', plank: '#C98C5A', plankd: '#A86F45', rail: '#7A4A30', gold: '#F7CF4A',
 };
-const ROOFS = ['#E07A5F', '#C9604F', '#5B7FD0', '#4FA38C', '#E9A050', '#8E6CC8', '#B98A66', '#6E89A8'];
-const WALLS = ['#F6E8CF', '#F3D3B4', '#E3EBD8', '#F2C9C0', '#DDE4F0', '#EFE0A8'];
+export const ROOFS = ['#E07A5F', '#C9604F', '#5B7FD0', '#4FA38C', '#E9A050', '#8E6CC8', '#B98A66', '#6E89A8'];
+export const WALLS = ['#F6E8CF', '#F3D3B4', '#E3EBD8', '#F2C9C0', '#DDE4F0', '#EFE0A8'];
+export const COLORS = C;
 const isPaved = (c) => c === T.ROAD || c === T.PATH || c === T.PLAZA || c === T.BRIDGE;
 
 export function seasonOf(lat, month = new Date().getMonth()) { const m = lat < 0 ? (month + 6) % 12 : month; return m <= 1 || m === 11 ? 'invierno' : m <= 4 ? 'primavera' : m <= 7 ? 'verano' : 'otono'; }
 export function momentNow(d = new Date()) { const k = d.getHours(); return k >= 7 && k < 17 ? 'mañana' : k >= 17 && k < 20 ? 'tarde' : 'noche'; }
 
-const LEAVES = { verano: ['#3E8E57', '#4E9A55', '#357D4C'], primavera: ['#4E9A55', '#F2A8C0', '#62B46C'], otono: ['#D98B3F', '#C9604F', '#E2B04A'], invierno: ['#5E8A6A', '#6E8C78', '#4F7A5E'] };
+export const LEAVES = { verano: ['#3E8E57', '#4E9A55', '#357D4C'], primavera: ['#4E9A55', '#F2A8C0', '#62B46C'], otono: ['#D98B3F', '#C9604F', '#E2B04A'], invierno: ['#5E8A6A', '#6E8C78', '#4F7A5E'] };
 const BULBS = [[7, 8, '#F7CF4A'], [12, 6, '#FF7A6B'], [10, 12, '#7FD8FF'], [14, 11, '#F7CF4A'], [6, 12, '#FF9CC0']];
 function tree(kind, col) {
   return cached(`mt${kind}${col}`, 20, 24, (g) => {
@@ -36,7 +37,7 @@ function ground(ctx, x, y, tx, ty, base) {
 function flower(ctx, x, y, col) { px(ctx, x + 1, y, col); px(ctx, x, y + 1, col); px(ctx, x + 2, y + 1, col); px(ctx, x + 1, y + 2, col); px(ctx, x + 1, y + 1, C.gold); }
 
 // Building tiles → lots of up to 4×3 tiles, so blocks look like houses and not like a pattern.
-function lots(g, W, H) {
+export function lots(g, W, H) {
   const used = new Uint8Array(W * H), out = [];
   const free = (x, y) => x < W && y < H && g[y * W + x] === T.BUILDING && !used[y * W + x];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {

@@ -37,9 +37,9 @@ export function openRoulette() {
     step();
   }
   const sheet = openSheet({
-    title: '¿Qué hacemos?', className: 'roulette',
-    render: () => [h('div.scenebox.slot', view.el), h('div.result', name, sub), h('div.seg', { style: { justifyContent: 'center' } }, MODES.filter(([k]) => !k || all.some((o) => o.k === k)).map(([k, n, ic]) => h('button.toggle.ic', { type: 'button', 'aria-pressed': String(mode === k), onClick: () => { mode = k; sheet.refresh(); spin(); } }, icon(ic, 20), n)))],
-    foot: () => [h('button.btn', { type: 'button', disabled: spinning, onClick: spin }, icon('dado', 24), 'Otra'), h('button.btn.primary', { type: 'button', disabled: spinning || !cur, onClick: () => { const o = cur; closeAllSheets(); setTimeout(o.go, 260); } }, '¡Vamos!')],
+    title: store.us('¿Qué hacemos?', '¿Qué hago?'), className: 'roulette',
+    render: () => [h('div.scenebox', view.el), h('div.result', name, sub), h('div.seg', { style: { justifyContent: 'center' } }, MODES.filter(([k]) => !k || all.some((o) => o.k === k)).map(([k, n, ic]) => h('button.toggle.ic', { type: 'button', 'aria-pressed': String(mode === k), onClick: () => { mode = k; sheet.refresh(); spin(); } }, icon(ic), n)))],
+    foot: () => [h('button.btn', { type: 'button', disabled: spinning, onClick: spin }, icon('dado'), 'Otra'), h('button.btn.primary', { type: 'button', disabled: spinning || !cur, onClick: () => { const o = cur; closeAllSheets(); setTimeout(o.go, 260); } }, '¡Vamos!')],
     onClose: () => { clearTimeout(timer); view.destroy(); },
   });
   setTimeout(spin, 350);

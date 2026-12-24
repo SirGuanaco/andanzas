@@ -3,9 +3,10 @@ import * as store from '../store.js';
 import { h, icon, sprite, hearts, openSheet, closeAllSheets, toast, MOMENTS } from '../ui.js';
 import { nav } from '../nav.js';
 import { searchPlaces, reverse, makeFrame, inFrame } from '../map/osm.js';
-import { TYPES, typeName, iconURL } from '../pixel/icons.js';
+import { TYPES, typeName } from '../pixel/icons.js';
 import { SceneView } from '../scene/view.js';
 import { lazyScene } from '../scene/lazy.js';
+import { Strip } from '../scene/strip.js';
 import { VENUES, venuesOf, venueOr, guessVenue, seedOf, DEFAULT_VENUE } from '../scene/venues.js';
 import { openRoom } from '../studio/room.js';
 import { sfx } from '../sound.js';
@@ -23,7 +24,7 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
   if (place && !d.venue) d.venue = place.venue || null;
   if (place && !d.type && d.venue) d.type = VENUES[d.venue]?.type || null;
   let mine = plan && !again ? plan.ratings?.[s0.me] ?? plan.rating ?? 0 : 0;
-  let view = null;
+  let view = null, strip = null;
   let step = place && !editing ? 1 : 0;
   const search = { q: '', busy: false, results: null, error: '' };
   const frame = s0.city ? makeFrame(s0.city.lat, s0.city.lon) : null;
@@ -53,7 +54,7 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
         ? h('button.btn.yes', { type: 'button', disabled: !canNext(), onClick: () => { step++; sheet.refresh(); sheet.body.scrollTop = 0; } }, 'Siguiente')
         : h('button.btn.primary', { type: 'button', disabled: !canNext(), onClick: save }, 'Guardar'),
     ],
-    onClose: () => view?.destroy(),
+    onClose: () => { view?.destroy(); strip?.destroy(); },
   });
 
   // ------------------------------------------------------------ 1. where
@@ -84,10 +85,10 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
     };
     return h('div.stack',
       place ? h('div.chosen.panel',
-        icon('mapa', 36),
+        icon('mapa'),
         h('div.grow',
           h('input.input', { value: place.name, placeholder: 'Nombre del sitio', 'aria-label': 'Nombre del sitio', maxlength: 60, onInput: (e) => { place.name = e.target.value; sheet.refreshFoot(); } }),
-          h('p.muted', { style: { fontSize: '14px', marginTop: '6px' } }, place.address || ''),
+          h('p.small.muted', { style: { marginTop: '6px' } }, place.address || ''),
           frame && !inFrame(frame, place.lat, place.lon) ? h('span.chip', { style: { marginTop: '6px', background: 'var(--pink)' } }, 'Fuera del mapa') : null),
         h('button.btn.small', { type: 'button', 'aria-label': 'Quitar sitio', onClick: () => { place = null; sheet.refresh(); } }, '×')) : null,
       h('form.row', { onSubmit: doSearch, role: 'search' },
@@ -97,10 +98,10 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
       search.results ? (search.results.length
         ? h('div.results', search.results.map((r) => h('button', { type: 'button', onClick: () => choose(r) }, h('div.t', null, r.name), h('div.s', null, r.address))))
         : h('p.muted', null, 'Sin resultados')) : null,
-      h('div.row', h('button.btn.grow', { type: 'button', onClick: pickOnMap }, icon('mapa', 24), 'En el mapa'),
-        s0.home ? h('button.btn', { type: 'button', onClick: () => choose({ name: 'Casa', address: '', lat: s0.home.lat, lon: s0.home.lon, town: '', country: '', type: 'home' }) }, icon('casa', 24), 'En casa') : null),
+      h('div.row', h('button.btn.grow', { type: 'button', onClick: pickOnMap }, icon('mapa'), 'En el mapa'),
+        s0.home ? h('button.btn', { type: 'button', onClick: () => choose({ name: 'Casa', address: '', lat: s0.home.lat, lon: s0.home.lon, town: '', country: '', type: 'home' }) }, icon('casa'), 'En casa') : null),
       known.length ? h('div',
-        h('p.label.muted', { style: { margin: '18px 0 8px' } }, 'Vuestros sitios'),
+        h('p.label.muted', { style: { margin: '18px 0 8px' } }, 'Tus sitios'),
         h('div.seg', known.slice(0, 14).map((p) => h('button.toggle', { type: 'button', 'aria-pressed': String(place?.id === p.id), onClick: () => { place = { ...p }; if (!venue) guess(); sheet.refresh(); } }, p.name)))) : null,
     );
   }
@@ -115,7 +116,7 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
         h('button.toggle', { type: 'button', 'aria-pressed': String(d.date === yesterday()), onClick: () => set(yesterday()) }, 'Ayer'),
         h('button.toggle', { type: 'button', 'aria-pressed': String(!d.date), onClick: () => set(null) }, 'Algún día')),
       h('div.seg', { style: { marginTop: '22px' } }, MOMENTS.map(([k, n]) => h('button.toggle', { type: 'button', 'aria-pressed': String(d.moment === k), onClick: () => { d.moment = k; sheet.refresh(); } }, n))),
-      future() ? h('span.chip', { style: { background: 'var(--yellow)', marginTop: '22px' } }, icon('mision', 16), 'Misión') : null,
+      future() ? h('span.chip', { style: { background: 'var(--yellow)', marginTop: '22px' } }, 'Misión') : null,
     );
   }
 
@@ -126,11 +127,12 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
     const gang = store.gang();
     const toggle = (id) => { d.people = d.people.includes(id) ? d.people.filter((x) => x !== id) : [...d.people, id]; sheet.refresh(); };
     const chosen = d.people.map((id) => s.people[id]).filter(Boolean);
+    const looks = [...couple, ...chosen].map((p) => p.look); if (!strip) strip = new Strip(looks); else strip.update(looks);
     return h('div',
-      h('div.group', { 'aria-label': 'Quiénes' }, [...couple, ...chosen].map((p) => sprite(p.look, 48, p.name))),
+      h('div.strip', strip.el),
       h('div.people',
-        couple.map((p) => h('div.person.locked', { title: 'Siempre' }, sprite(p.look, 48), h('span', null, p.name))),
-        gang.map((p) => h('button.person', { type: 'button', 'aria-pressed': String(d.people.includes(p.id)), onClick: () => toggle(p.id) }, sprite(p.look, 48), h('span', null, p.name))),
+        couple.map((p) => h('div.person.locked', { title: 'Siempre' }, sprite(p.look), h('span', null, p.name))),
+        gang.map((p) => h('button.person', { type: 'button', 'aria-pressed': String(d.people.includes(p.id)), onClick: () => toggle(p.id) }, sprite(p.look), h('span', null, p.name))),
         h('button.person.add', { type: 'button', 'aria-label': 'Nuevo personaje', onClick: () => nav.editPerson({ onSaved: (id) => { if (!d.people.includes(id)) d.people.push(id); sheet.refresh(); } }) }, '+')),
     );
   }
@@ -142,12 +144,12 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
     const setVenue = (v) => { d.venue = v; d.room = null; sheet.refresh(); };
     const rooms = store.rooms(), cur = venueOr(d.venue, d.type || 'naturaleza');
     return h('div.stack',
-      h('div.scenebox.panel.live', view.el,
+      h('div.scenebox', view.el,
         h('div.scenebtns',
-          h('button.btn.small.icon', { type: 'button', 'aria-label': 'Otra versión', title: 'Otra versión', onClick: () => { place.seed = 1 + Math.floor(Math.random() * 9000); place.stage = null; d.room = null; sfx('spin'); sheet.refresh(); } }, icon('dado', 20)),
-          h('button.btn.small.icon', { type: 'button', 'aria-label': 'Decorar', title: 'Decorar', disabled: !d.type, onClick: () => openRoom({ stage: ownStage(), venue: cur, seed: seed(), cast: store.castOf(d.people), moment: d.moment, title: place?.name || 'Decorar', onSave: (st) => { d.room = null; d.venue = st.venue; if (VENUES[st.venue]) d.type = VENUES[st.venue].type; place.stage = st; place.venue = st.venue; sheet.refresh(); } }) }, icon('taller', 20)))),
-      h('div.seg.weather', [['', 'sol', 'Buen tiempo'], ['lluvia', 'lluvia', 'Lluvia'], ['nieve', 'nieve', 'Nieve']].map(([k, ic, n]) => h('button.toggle', { type: 'button', 'aria-label': n, title: n, 'aria-pressed': String((d.weather || '') === k), onClick: () => { d.weather = k; sheet.refresh(); } }, icon(ic, 24)))),
-      h('div.types', TYPES.map(([k, n]) => h('button.type', { type: 'button', 'aria-pressed': String(d.type === k), onClick: () => { if (d.type === k) return; d.type = k; const g = place && guessVenue(place); d.venue = g && VENUES[g]?.type === k ? g : place?.venue && VENUES[place.venue].type === k ? place.venue : DEFAULT_VENUE[k]; d.room = null; sheet.refresh(); } }, h('img.px', { src: iconURL(k, 4), alt: '' }), n))),
+          h('button.btn.small.icon', { type: 'button', 'aria-label': 'Otra versión', title: 'Otra versión', onClick: () => { place.seed = 1 + Math.floor(Math.random() * 9000); place.stage = null; d.room = null; sfx('spin'); sheet.refresh(); } }, icon('dado')),
+          h('button.btn.small.icon', { type: 'button', 'aria-label': 'Decorar', title: 'Decorar', disabled: !d.type, onClick: () => openRoom({ stage: ownStage(), venue: cur, seed: seed(), cast: store.castOf(d.people), moment: d.moment, title: place?.name || 'Decorar', onSave: (st) => { d.room = null; d.venue = st.venue; if (VENUES[st.venue]) d.type = VENUES[st.venue].type; place.stage = st; place.venue = st.venue; sheet.refresh(); } }) }, icon('taller')))),
+      h('div.seg.weather', [['', 'sol', 'Buen tiempo'], ['lluvia', 'lluvia', 'Lluvia'], ['nieve', 'nieve', 'Nieve']].map(([k, ic, n]) => h('button.toggle', { type: 'button', 'aria-label': n, title: n, 'aria-pressed': String((d.weather || '') === k), onClick: () => { d.weather = k; sheet.refresh(); } }, icon(ic)))),
+      h('div.types', TYPES.map(([k, n]) => h('button.type', { type: 'button', 'aria-pressed': String(d.type === k), onClick: () => { if (d.type === k) return; d.type = k; const g = place && guessVenue(place); d.venue = g && VENUES[g]?.type === k ? g : place?.venue && VENUES[place.venue].type === k ? place.venue : DEFAULT_VENUE[k]; d.room = null; sheet.refresh(); } }, icon(k), n))),
       d.type ? h('div.venues', [
         ...rooms.map((r) => h('button', { type: 'button', 'aria-pressed': String(d.room === r.id), onClick: () => { d.room = d.room === r.id ? null : r.id; sheet.refresh(); } }, lazyScene({ stage: r.stage, moment: 'tarde', cast: [] }), h('span', null, r.name))),
         ...venuesOf(d.type).map((v) => h('button', { type: 'button', 'aria-pressed': String(!d.room && cur === v.id), onClick: () => setVenue(v.id) }, lazyScene({ venue: v.id, seed: 3, moment: 'tarde', cast: [] }), h('span', null, v.name)))]) : null,

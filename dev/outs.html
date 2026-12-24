@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Exteriores</title>
+<style>body{background:#2A1F2D;font:11px sans-serif;margin:6px;color:#fff;display:flex;flex-wrap:wrap;gap:6px}canvas{image-rendering:pixelated;display:block}figure{margin:0}</style></head>
+<body><script type="module">
+import { OUTS } from '../js/scene/outdoors.js';
+import { sceneCanvas } from '../js/scene/stage.js';
+import { upscale } from '../js/pixel/paint.js';
+import { DEFAULT_LOOKS } from '../js/pixel/sprites.js';
+const q = new URLSearchParams(location.search), S = +(q.get('s') || 2), cast = q.get('solo') ? [] : [{ id: 'a', look: DEFAULT_LOOKS.a }, { id: 'b', look: DEFAULT_LOOKS.b }];
+for (const k of q.get('v') ? q.get('v').split(',') : Object.keys(OUTS)) { try { const f = document.createElement('figure'); f.append(upscale(sceneCanvas({ stage: { v: 1, out: k, props: [], seed: +(q.get('seed') || 3) }, moment: q.get('m') || 'mañana', weather: q.get('w') || '', cast }, +(q.get('t') || 0)), S), k); document.body.append(f); } catch (e) { document.body.append('FALLO ' + k + ': ' + e.stack); } }
+</script></body></html>
