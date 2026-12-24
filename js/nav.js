@@ -9,6 +9,7 @@ export const nav = {
   editPerson: (opts) => {},
   openPlace: (id) => {},
   openSettings: () => {},
+  openHouse: () => {}, openAlbum: () => {}, openRoulette: () => {}, openRecap: () => {}, openWorld: (placeId) => {},
   andanzas: () => [],      // your Andanzas (live list)
   switchAndanza: (id) => {},
   newAndanza: () => {},

@@ -1,6 +1,8 @@
 // State of the open Andanza. Filled live from Firestore (cloud.js); every change is applied here at
 // once and written through the sink, so screens stay synchronous and work offline.
-import { DEFAULT_LOOKS } from './pixel/sprites.js';
+import { DEFAULT_LOOKS, isPet } from './pixel/sprites.js';
+import { setCustomResolver } from './scene/props.js';
+import { seedOf, composeStage } from './scene/venues.js';
 
 const subs = new Set();
 
@@ -14,10 +16,14 @@ function fresh() {
     aid: null,             // open Andanza id
     couple: null,          // { a, b, since } — a and b are the two members' account ids
     people: {},            // id → { id, name, rel, look, createdAt } (couple included, rel 'pareja')
-    places: {},            // id → { id, name, address, lat, lon }
-    plans: {},             // id → { id, title, placeId, date|null, moment, people[], type, note, rating, status, createdAt }
+    places: {},            // id → { id, name, address, lat, lon, town?, country?, venue?, stage? }
+    plans: {},             // id → { id, title, placeId, date|null, moment, weather, people[], type, venue, note, ratings{}, says{}, status, createdAt }
+    stuff: {},             // id → your own objects { kind:'object', w, h, pal, px, layer } and places { kind:'room', stage }
+    photos: {},            // id → { id, planId, w, h, pal, px } (pixel version only; the original never leaves the phone)
+    cities: {},            // id → maps of places you travelled to, same shape as city
     city: null,            // { name, lat, lon, w, h, grid, bcol, source }
     home: null,            // { lat, lon }
+    house: null,           // stage of your own house
   };
 }
 
@@ -47,6 +53,7 @@ export function hydrateMeta(d) {
   const c = d.city || null;
   if (!c || !state.city || c.createdAt !== state.city.createdAt || c.name !== state.city.name) state.city = c;
   state.home = d.home || null;
+  state.house = d.house || null;
   compose(); emit();
 }
 export function hydrateCol(col, items) {
@@ -61,8 +68,25 @@ export function setCity(city) {
   state.city = city; state.home = { lat: city.lat, lon: city.lon };
   sink?.meta({ city, home: state.home }); emit();
 }
+// Same place, better drawing: the house stays where it is.
+export function redrawCity(city) { state.city = city; sink?.meta({ city }); emit(); }
 export function setHome(lat, lon) { state.home = { lat, lon }; sink?.meta({ home: state.home }); emit(); }
-export const exportData = () => JSON.stringify({ ...state, city: state.city && { ...state.city, grid: undefined, bcol: undefined } }, null, 1);
+export function setHouse(stage) { state.house = stage; sink?.meta({ house: stage }); emit(); }
+
+// ---------------------------------------------------------------- copies
+export const exportData = () => JSON.stringify({ app: 'andanzas', v: 2, couple: couplePeople().map((p) => ({ id: p.id, name: p.name })), since: state.couple?.since || '', people: Object.values(gangMap), places: Object.values(state.places), plans: Object.values(state.plans), stuff: Object.values(state.stuff), photos: Object.values(state.photos), house: state.house, home: state.home });
+// Adds what a copy holds without touching what is already here. `d` has gone through clean.js.
+export function importData(d) {
+  let n = 0;
+  const [oldA, oldB] = d.couple, ids = { [oldA]: state.couple.a, [oldB]: state.couple.b };
+  const swap = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [ids[k] || k, v]));
+  for (const x of d.people) if (!gangMap[x.id]) { gangMap[x.id] = x; sink?.put('people', x.id, x); n++; }
+  for (const col of ['places', 'stuff', 'photos']) for (const x of d[col]) if (!state[col][x.id]) { state[col][x.id] = x; sink?.put(col, x.id, x); n++; }
+  for (const x of d.plans) if (!state.plans[x.id]) { const y = { ...x, ratings: swap(x.ratings), says: swap(x.says) }; state.plans[x.id] = y; sink?.put('plans', x.id, y); n++; }
+  if (d.house && !state.house) { state.house = d.house; sink?.meta({ house: d.house }); }
+  compose(); emit();
+  return n;
+}
 
 // ---------------------------------------------------------------- people
 export const RELS = [['amigos', 'Amistad'], ['familia', 'Familia'], ['mascotas', 'Mascota'], ['otros', 'Otros']];
@@ -109,14 +133,60 @@ export function savePlan(p) {
   sink?.put('plans', id, state.plans[id]); emit();
   return id;
 }
-export function deletePlan(id) { delete state.plans[id]; sink?.del('plans', id); emit(); }
+export function deletePlan(id) {
+  delete state.plans[id]; sink?.del('plans', id);
+  for (const p of photosOf(id)) { delete state.photos[p.id]; sink?.del('photos', p.id); }
+  emit();
+}
+// Each of you rates and says your own thing about a memory.
+export function rate(id, n) { const p = state.plans[id]; if (!p) return; p.ratings = { ...p.ratings, [state.me]: n }; sink?.patch('plans', id, { [`ratings.${state.me}`]: n }); emit(); }
+export function say(id, t) { const p = state.plans[id]; if (!p) return; p.says = { ...p.says, [state.me]: t }; sink?.patch('plans', id, { [`says.${state.me}`]: t }); emit(); }
+export function ratingOf(p) { const l = Object.values(p.ratings || {}).filter(Boolean); return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : p.rating || 0; }
+
+// ---------------------------------------------------------------- your own things: objects, places, photos, maps
+export const uidShort = uid;
+export function saveStuff(o) {
+  const id = o.id || uid();
+  state.stuff[id] = { createdAt: Date.now(), by: state.me, ...state.stuff[id], ...o, id, rev: Date.now() };
+  sink?.put('stuff', id, state.stuff[id]); emit();
+  return id;
+}
+export function deleteStuff(id) { delete state.stuff[id]; sink?.del('stuff', id); emit(); }
+export const objects = () => Object.values(state.stuff).filter((x) => x.kind === 'object').sort((a, b) => b.createdAt - a.createdAt);
+export const rooms = () => Object.values(state.stuff).filter((x) => x.kind === 'room').sort((a, b) => b.createdAt - a.createdAt);
+export function savePhoto(o) { const id = o.id || uid(); state.photos[id] = { createdAt: Date.now(), by: state.me, ...o, id }; sink?.put('photos', id, state.photos[id]); emit(); return id; }
+export function deletePhoto(id) { delete state.photos[id]; sink?.del('photos', id); emit(); }
+export const photosOf = (planId) => Object.values(state.photos).filter((p) => p.planId === planId).sort((a, b) => a.createdAt - b.createdAt);
+export function saveCityMap(c) { const id = c.id || uid(); state.cities[id] = { ...c, id }; sink?.put('cities', id, state.cities[id]); emit(); return id; }
+export function deleteCityMap(id) { delete state.cities[id]; sink?.del('cities', id); emit(); }
+export function patchPlace(id, fields) { const p = state.places[id]; if (!p) return; Object.assign(p, fields); sink?.put('places', id, p); emit(); }
+
+// "Italiano en Trattoria Nonna", but not "Cine en Cine Luna".
+export function autoTitle(venueName, placeName) {
+  const plain = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), v = plain(venueName), n = plain(placeName);
+  if (n === 'casa') return `${venueName} en casa`;
+  return v.split(' ').some((w) => w.length > 3 && n.includes(w)) || n.includes(v) ? placeName : `${venueName} en ${placeName}`;
+}
+
+// Lets the scene engine draw your creations: 'u:<id>' objects, 'p:<id>' framed photos.
+setCustomResolver((id) => {
+  if (id.startsWith('u:')) { const o = state.stuff[id.slice(2)]; return o && o.px ? o : null; }
+  if (id.startsWith('p:')) { const o = state.photos[id.slice(2)]; return o ? { ...o, name: 'Foto', layer: 'wall', frame: '#8A5A3C', ...halfPhoto(o) } : null; }
+  return null;
+});
+const halves = new Map();
+function halfPhoto(o) {   // photos hang at a third of their size
+  if (!halves.has(o.id)) { const w = Math.floor(o.w / 3), h = Math.floor(o.h / 3); let px = ''; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px += o.px[(y * 3 + 1) * o.w + x * 3 + 1]; halves.set(o.id, { w, h, px }); }
+  return halves.get(o.id);
+}
 export function completeMission(id) {
   const p = state.plans[id]; if (!p) return;
-  p.status = 'hecho'; if (!p.date || p.date > today()) p.date = today();
+  p.status = 'hecho'; p.mission = true; if (!p.date || p.date > today()) p.date = today();
   sink?.put('plans', id, p); emit();
 }
 
 const byDateDesc = (a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt;
+export const placeOf = (p) => state.places[p.placeId];
 export const memories = () => Object.values(state.plans).filter((p) => p.status === 'hecho').sort(byDateDesc);
 export const missions = () => Object.values(state.plans).filter((p) => p.status !== 'hecho').sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
 
@@ -143,13 +213,19 @@ export function daysTogether() {
   return Math.max(0, Math.floor((Date.parse(today()) - Date.parse(since)) / 86400000));
 }
 
-// Cast for a scene: others around the couple, couple in the middle.
-export function sceneCast(plan) {
-  const couple = couplePeople().map((p) => p.look);
-  const others = plan.people.map((id) => state.people[id]).filter(Boolean).map((p) => p.look);
-  const left = others.slice(0, Math.ceil(Math.min(others.length, 5) / 2)), right = others.slice(left.length, 5);
-  return { cast: [...left, ...couple, ...right], coupleIdx: couple.length === 2 ? left.length : null };
+// Everything the scene engine needs to draw a plan. The couple goes first.
+export function castOf(people = []) {
+  return [...couplePeople(), ...people.map((id) => state.people[id]).filter((p) => p && p.rel !== 'pareja')].map((p) => ({ id: p.id, look: p.look, name: p.name }));
 }
+export function sceneOf(p) {
+  const pl = state.places[p.placeId], room = p.room && state.stuff[p.room];
+  const atHome = p.type === 'casa' && (!p.venue || p.venue === 'salon') && state.house && pl && state.home && Math.abs(pl.lat - state.home.lat) < 0.001 && Math.abs(pl.lon - state.home.lon) < 0.001;
+  const own = room?.stage || (pl?.stage && (!p.venue || !pl.venue || p.venue === pl.venue) ? pl.stage : null) || (atHome ? state.house : null);
+  return { stage: own || undefined, venue: p.venue || pl?.venue, type: p.type, seed: pl?.seed || seedOf(pl ? pl.name : p.title || 'x'), moment: p.moment, weather: p.weather || '', cast: castOf(p.people) };
+}
+// The house as it is now: your own, or a cosy default.
+export const houseStage = () => state.house || composeStage('salon', { seed: 3, n: 2 });
+export const pets = () => gang().filter((p) => isPet(p.look));
 
 // One year ago today (± same day), for the "hace un año" surprise.
 export function onThisDay() {

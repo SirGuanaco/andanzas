@@ -2,6 +2,7 @@
 export const T = { GRASS: 0, PARK: 1, FOREST: 2, WATER: 3, SAND: 4, ROAD: 5, PATH: 6, PLAZA: 7, BUILDING: 8, PITCH: 9, FARM: 10, BRIDGE: 11, MEADOW: 12 };
 export const TILE_M = 25;
 export const GW = 96, GH = 144;
+export const MAP_V = 2;        // raised when the drawing rules improve: older maps are redrawn once
 
 export function makeFrame(lat, lon, w = GW, h = GH) {
   const mLat = 110540, mLon = 111320 * Math.cos((lat * Math.PI) / 180);
@@ -18,16 +19,42 @@ export function toLatLon(f, tx, ty) {
 export const inFrame = (f, lat, lon) => lat <= f.north && lat >= f.south && lon >= f.west && lon <= f.east;
 
 // ---------------------------------------------------------------- geocoding
-let lastCall = 0;
-async function nominatim(path, params) {
-  const wait = Math.max(0, lastCall + 1100 - Date.now());
-  if (wait) await new Promise((r) => setTimeout(r, wait));
-  lastCall = Date.now();
+// Nominatim's public server has a usage policy that this file must respect:
+// https://operations.osmfoundation.org/policies/nominatim/
+//  · at most 1 request per second for the whole app (all its users together), one at a time
+//  · no autocomplete: only search when the person presses the button
+//  · results are cached and the OpenStreetMap credit stays visible
+//  · no bulk or systematic queries. If the app grows, use another provider or your own server.
+export const NOMINATIM_POLICY = 'https://operations.osmfoundation.org/policies/nominatim/';
+let queue = Promise.resolve(), lastCall = 0;
+const CACHE_KEY = 'andanzas.geo', DAY = 86400000;
+let memo = null;
+function cache() { if (!memo) { try { memo = JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch { memo = {}; } } return memo; }
+function remember(k, v) {
+  const m = cache(); m[k] = [Date.now(), v];
+  const keys = Object.keys(m).sort((a, b) => m[b][0] - m[a][0]).slice(80); keys.forEach((x) => delete m[x]);
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(m)); } catch { memo = {}; }
+}
+const SLIM = ['osm_type', 'osm_id', 'name', 'display_name', 'lat', 'lon', 'address', 'category', 'type'];
+const slim = (x) => ({ ...Object.fromEntries(SLIM.filter((k) => x[k] !== undefined).map((k) => [k, x[k]])), ...(x.extratags?.cuisine ? { extratags: { cuisine: x.extratags.cuisine } } : {}) });
+function nominatim(path, params) {
   const u = new URL('https://nominatim.openstreetmap.org/' + path);
   Object.entries({ format: 'jsonv2', 'accept-language': 'es', ...params }).forEach(([k, v]) => u.searchParams.set(k, v));
-  const r = await fetch(u);
-  if (!r.ok) throw new Error('Nominatim ' + r.status);
-  return r.json();
+  const key = u.pathname + u.search, hit = cache()[key];
+  if (hit && Date.now() - hit[0] < 30 * DAY) return Promise.resolve(hit[1]);
+  const run = async () => {
+    const wait = Math.max(0, lastCall + 1100 - Date.now());
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    lastCall = Date.now();
+    const r = await fetch(u);
+    if (!r.ok) throw new Error('Nominatim ' + r.status);
+    const j = await r.json(), out = Array.isArray(j) ? j.map(slim) : slim(j);
+    remember(key, out);
+    return out;
+  };
+  const p = queue.then(run, run);
+  queue = p.catch(() => {});
+  return p;
 }
 
 function shortAddress(x) {
@@ -48,22 +75,27 @@ export async function searchCities(q) {
 }
 
 export async function searchPlaces(q, frame) {
-  const params = { q, limit: 8, addressdetails: 1 };
+  const params = { q, limit: 8, addressdetails: 1, extratags: 1 };
   if (frame) Object.assign(params, { viewbox: `${frame.west},${frame.north},${frame.east},${frame.south}`, bounded: 1 });
   let res = await nominatim('search', params);
-  if (!res.length && frame) res = await nominatim('search', { q, limit: 8, addressdetails: 1 });
+  if (!res.length && frame) res = await nominatim('search', { q, limit: 8, addressdetails: 1, extratags: 1 });
   return res.map((x) => ({
     id: x.osm_type[0] + x.osm_id,
     name: x.name || x.display_name.split(',')[0],
-    address: shortAddress(x),
+    address: shortAddress(x), ...where(x),
     lat: +x.lat, lon: +x.lon,
   }));
+}
+// Town and country (for the world map) and what kind of place it is (for the scene).
+function where(x) {
+  const a = x.address || {};
+  return { town: a.city || a.town || a.village || a.municipality || a.county || '', country: a.country || '', category: x.category || '', type: x.type || '', cuisine: x.extratags?.cuisine || '' };
 }
 
 export async function reverse(lat, lon) {
   try {
-    const x = await nominatim('reverse', { lat, lon, zoom: 18, addressdetails: 1 });
-    return { name: x.name || (x.address && (x.address.road || x.address.pedestrian)) || '', address: shortAddress(x) };
+    const x = await nominatim('reverse', { lat, lon, zoom: 18, addressdetails: 1, extratags: 1 });
+    return { name: x.name || (x.address && (x.address.road || x.address.pedestrian)) || '', address: shortAddress(x), ...where(x) };
   } catch { return { name: '', address: '' }; }
 }
 
@@ -134,9 +166,17 @@ function classifyArea(t) {
   if (t.natural === 'beach' || t.natural === 'sand') return T.SAND;
   if (t.leisure === 'pitch' || t.leisure === 'track') return T.PITCH;
   if (t.landuse === 'farmland' || t.landuse === 'vineyard') return T.FARM;
-  if (t.place === 'square' || t['area:highway'] || (t.highway === 'pedestrian' && t.area === 'yes')) return T.PLAZA;
+  if (t['area:highway'] && t.place !== 'square') return null;        // street outlines, not squares
+  if (t.place === 'square' || (t.highway === 'pedestrian' && t.area === 'yes')) return T.PLAZA;
   if (t.landuse || t.natural === 'scrub' || t.natural === 'grassland' || t.natural === 'heath' || t.leisure === 'recreation_ground') return T.MEADOW;
   return null;
+}
+// Squares are roundish; long thin "pedestrian areas" are just streets.
+function compact(q) {
+  let area = 0, round = 0;
+  for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; area += a[0] * b[1] - b[0] * a[1]; round += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  area = Math.abs(area / 2);
+  return area > 2 && area / (round * round) > 0.028;
 }
 const AREA_ORDER = [T.BUILDING, T.FARM, T.MEADOW, T.PARK, T.FOREST, T.SAND, T.PITCH, T.WATER, T.PLAZA];
 
@@ -144,7 +184,7 @@ export function rasterize(f, elements) {
   const W = f.w, H = f.h, g = new Uint8Array(W * H), bc = new Uint8Array(W * H);
   const P = (p) => toTile(f, p.lat, p.lon);
   const areas = new Map(AREA_ORDER.map((k) => [k, []]));
-  const roads = { major: [], minor: [], ped: [], path: [] }, rivers = [], coast = [];
+  const roads = { major: [], minor: [], path: [] }, rivers = [], coast = [];
 
   for (const el of elements) {
     const t = el.tags || {};
@@ -155,17 +195,16 @@ export function rasterize(f, elements) {
     if (t.natural === 'coastline') { coast.push(...rings.map((r) => r.map(P))); continue; }
     if (t.highway && !(t.area === 'yes' && t.highway === 'pedestrian')) {
       if (t.footway === 'sidewalk' || t.footway === 'crossing' || t.footway === 'traffic_island' || t.highway === 'service' || t.highway === 'track') continue;
-      const pts = rings[0].map(P);
-      if (/^(motorway|trunk|primary|secondary)/.test(t.highway)) roads.major.push(pts);
-      else if (/^(footway|path|cycleway|steps|track|bridleway)$/.test(t.highway)) roads.path.push(pts);
-      else if (t.highway === 'pedestrian') roads.ped.push(pts);
-      else roads.minor.push(pts);
+      const way = { name: t.name || '', wide: /^(motorway|trunk|primary)$/.test(t.highway), pts: rings[0].map(P) };
+      if (/^(motorway|trunk|primary|secondary)/.test(t.highway)) roads.major.push(way);
+      else if (/^(footway|path|cycleway|steps|track|bridleway)$/.test(t.highway)) roads.path.push(way);
+      else roads.minor.push(way);
       continue;
     }
     if (t.waterway && t.waterway !== 'riverbank') { rivers.push({ pts: rings[0].map(P), w: t.waterway === 'stream' ? 1 : 2 }); continue; }
     const kind = classifyArea(t);
     if (kind == null) continue;
-    for (const r of rings) if (r.length > 2) areas.get(kind).push(r.map(P));
+    for (const r of rings) if (r.length > 2) { const q = r.map(P); if (kind !== T.PLAZA || compact(q)) areas.get(kind).push(q); }
   }
 
   const fillPoly = (pts, code) => {
@@ -238,12 +277,34 @@ export function rasterize(f, elements) {
   }
 
   for (const r of rivers) line(r.pts, r.w, (i) => { if (g[i] !== T.BUILDING) g[i] = T.WATER; });
-  const pave = (code) => (i) => { g[i] = g[i] === T.WATER || g[i] === T.BRIDGE ? T.BRIDGE : code; };
   const toBridge = (i) => { if (g[i] === T.WATER || g[i] === T.BRIDGE) { g[i] = T.BRIDGE; return true; } return false; };
-  for (const pts of roads.path) line(pts, 1, (i) => { if (!toBridge(i) && g[i] !== T.ROAD && g[i] !== T.PLAZA && g[i] !== T.BUILDING) g[i] = T.PATH; });
-  for (const pts of roads.minor) line(pts, 1, (i) => { if (!toBridge(i) && g[i] !== T.ROAD && g[i] !== T.PLAZA) g[i] = T.PATH; });
-  for (const pts of roads.ped) line(pts, 1, (i) => { if (!toBridge(i) && g[i] !== T.ROAD) g[i] = T.PLAZA; });
-  for (const pts of roads.major) line(pts, 1, (i) => { if (!toBridge(i)) g[i] = T.ROAD; });
+  // A tile is 25 m, so an old town has more streets than tiles. Streets go in by importance and length
+  // (whole streets, joined by name) and one that would run right beside another is left out: houses need room.
+  const laid = new Uint8Array(W * H);
+  const lay = (ways, gap, most, paint) => {
+    const streets = new Map();
+    ways.forEach((w, n) => { const k = w.name || '#' + n; if (!streets.has(k)) streets.set(k, { len: 0, ways: [] }); const s = streets.get(k); s.ways.push(w); for (let i = 1; i < w.pts.length; i++) s.len += Math.hypot(w.pts[i][0] - w.pts[i - 1][0], w.pts[i][1] - w.pts[i - 1][1]); });
+    for (const s of [...streets.values()].sort((a, b) => b.len - a.len)) {
+      const tiles = new Map();
+      for (const w of s.ways) for (let i = 1; i < w.pts.length; i++) {
+        const a = w.pts[i - 1], b = w.pts[i], across = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) ? W : 1;
+        line([a, b], 1, (t) => { if (!tiles.has(t)) tiles.set(t, across); });
+      }
+      let fresh = 0, tight = 0;
+      for (const [t, across] of tiles) {
+        if (laid[t]) continue;
+        fresh++;
+        for (let k = 1; k <= gap; k++) if (laid[t + across * k] || laid[t - across * k]) { tight++; break; }
+      }
+      if (!fresh || tight > fresh * most) continue;
+      for (const t of tiles.keys()) { laid[t] = 1; paint(t); }
+      // Avenues are two tiles wide, unless their two carriageways already are.
+      if (s.ways.some((w) => w.wide)) for (const [t, a] of tiles) if (![a, -a, 2 * a, -2 * a].some((o) => tiles.has(t + o)) && t + a < W * H) { laid[t + a] = 1; paint(t + a); }
+    }
+  };
+  lay(roads.major, 3, 0.4, (i) => { if (!toBridge(i)) g[i] = T.ROAD; });
+  lay(roads.minor, 2, 0.34, (i) => { if (!toBridge(i) && g[i] !== T.ROAD && g[i] !== T.PLAZA) g[i] = T.PATH; });
+  lay(roads.path, 2, 0.2, (i) => { if (!toBridge(i) && g[i] !== T.ROAD && g[i] !== T.PLAZA && g[i] !== T.BUILDING) g[i] = T.PATH; });
 
   // City blocks: open ground boxed in by streets on 3+ sides becomes houses.
   const solid = (c) => c === T.ROAD || c === T.PATH || c === T.PLAZA || c === T.BRIDGE || c === T.BUILDING;
@@ -272,5 +333,5 @@ export async function buildCityMap(name, lat, lon, onProgress) {
   const frame = makeFrame(lat, lon);
   const elements = await fetchOverpass(frame, onProgress);
   const { grid, bcol } = rasterize(frame, elements);
-  return { name, lat, lon, w: frame.w, h: frame.h, grid, bcol, source: 'osm', createdAt: Date.now() };
+  return { name, lat, lon, w: frame.w, h: frame.h, grid, bcol, source: 'osm', v: MAP_V, createdAt: Date.now() };
 }

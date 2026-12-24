@@ -1,15 +1,16 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><title>Prueba de sprites y escenas</title>
-<style>body{background:#FFF6E3;font-family:sans-serif;margin:16px}img{image-rendering:pixelated;margin:4px;vertical-align:bottom}.g{background:#8CCB6E;display:inline-block;padding:8px}</style></head>
-<body><div id="s" class="g"></div><div id="i"></div><div id="sc"></div>
+<html lang="es"><head><meta charset="utf-8"><title>Prueba de personajes</title>
+<style>body{background:#8CCB6E;font-family:sans-serif;margin:10px}img{image-rendering:pixelated;margin:1px;vertical-align:bottom}div{margin-bottom:6px}</style></head>
+<body><div id="a"></div><div id="b"></div><div id="c"></div><div id="d"></div><div id="e"></div>
 <script type="module">
-import { spriteURL, DEFAULT_LOOKS, randomLook } from '../js/pixel/sprites.js';
-import { iconURL, heartURL, TYPES } from '../js/pixel/icons.js';
-import { sceneURL } from '../js/pixel/scenes.js';
-const looks = [DEFAULT_LOOKS.a, DEFAULT_LOOKS.b, {kind:'perro',fur:'#E2A65E'}, {kind:'gato',fur:'#3A2E2E'}, ...Array.from({length:6},()=>randomLook())];
-for (const l of looks) { const im = new Image(); im.src = spriteURL(l, 6); document.getElementById('s').append(im); }
-for (const n of ['cena','copas','cine','naturaleza','viaje','musica','casa','deporte','mapa','diario','pandilla','mision','engranaje']) { const im = new Image(); im.src = iconURL(n,4); document.getElementById('i').append(im); }
-const cast = [looks[4], DEFAULT_LOOKS.a, DEFAULT_LOOKS.b, looks[5]];
-const moments = ['mañana','tarde','noche'];
-TYPES.forEach(([t], k) => { const im = new Image(); im.src = sceneURL({type:t, moment: moments[k%3], cast, coupleIdx:1}, 3); document.getElementById('sc').append(im); });
+import { spriteURL, DEFAULT_LOOKS, randomLook, OPTIONS } from '../js/pixel/sprites.js';
+const put = (id, l, o = {}, s = 3, m = 'full') => { const im = new Image(); im.src = spriteURL(l, s, m, o); document.getElementById(id).append(im); };
+const { a, b } = DEFAULT_LOOKS, q = new URLSearchParams(location.search), S = +(q.get('s') || 3);
+for (const l of [a, b]) for (const o of [{}, { bob: 1 }, { act: 'walk', f: 0 }, { act: 'walk', f: 1 }, { act: 'sit' }, { act: 'cheer', eyes: 'happy' }, { item: 'copa' }, { item: 'copa', sip: 1, eyes: 'closed' }, { view: 'side' }, { view: 'side', act: 'walk', f: 0 }, { view: 'side', act: 'sit' }, { view: 'side', act: 'sit', item: 'tenedor' }, { view: 'side', act: 'sit', item: 'copa', sip: 1 }, { view: 'back' }, { view: 'back', act: 'sit' }]) put('a', l, o, S);
+for (const v of ['front', 'side', 'back']) { for (const [h] of OPTIONS.heads) put('b', { ...a, head: h, glasses: '' }, { view: v }, S); document.getElementById('b').append(document.createElement('br')); }
+for (const [h] of OPTIONS.hats) for (const v of ['front', 'side']) put('c', { ...b, hat: h, capColor: '#E05A4F', glasses: h === 'paja' ? 'sol' : 'cuadradas' }, { view: v }, S);
+for (const [o] of OPTIONS.outfit) for (const v of ['front', 'side']) put('d', { ...a, head: 'bob', outfit: o, shirt: '#5B7FD0', pattern: 'cuadros', shirt2: '#F2C14B', size: o === 'peto' ? 'peque' : '' }, { view: v }, S);
+for (const [k] of OPTIONS.pets) for (const o of [{}, { view: 'side', f: 0 }, { view: 'side', f: 1 }]) put('e', { kind: k, fur: k === 'pajaro' ? '#6CB7E8' : k === 'gato' ? '#E58A3A' : '#E2A65E' }, o, S);
+for (const [k] of OPTIONS.acc) put('e', { ...a, head: 'corto', acc: k, accColor: '#3FA39A' }, {}, S);
+for (let i = 0; i < 6; i++) put('e', randomLook(), {}, S, 'bust');
 </script></body></html>

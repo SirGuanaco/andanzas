@@ -1,185 +1,167 @@
-// Tile grid → pixel-art canvas (16 px tiles), plus the fog-of-war layer.
-import { INK, canvas, rect, px, stamp, disc, hash } from '../pixel/core.js';
+// Tile grid → pixel-art city (16 px tiles): roofs and façades, streets, seasonal trees, lit windows at
+// night. Plus the fog-of-war layer.
+import { INK, canvas, rect, px, disc, hash } from '../pixel/core.js';
+import { pen, cached, lt, dk, mix } from '../pixel/paint.js';
 import { T, decode } from './osm.js';
 
 export const TS = 16;
 const C = {
-  grass: '#8CCB6E', tuft: '#6BB05A', glight: '#A6DB82', meadow: '#98D277', park: '#84C467', forest: '#5FA05A',
-  water: '#6CB7E8', deep: '#4A93D1', foam: '#D4EEFB', sand: '#F3E1A6', sandd: '#E2C985',
-  road: '#EBDAAE', roadd: '#CDB380', stone: '#E4DACB', stoned: '#CBBBA5', pitch: '#7BC66A',
-  farm1: '#C9D98A', farm2: '#B5C870', plank: '#C98C5A', plankd: '#A86F45', rail: '#7A4A30',
-  wall: '#F6E8CF', walld: '#DCC6A2', glass: '#9AD3F0', door: '#8A5A3C', gold: '#F7CF4A',
+  grass: '#8CCB6E', meadow: '#98D277', park: '#82C465', forest: '#62A55C', water: '#5FB2E6', deep: '#4A9AD6', foam: '#D8F0FC',
+  sand: '#F3E1A6', sandd: '#E2C985', road: '#A8A2B6', roadd: '#8D879E', dash: '#F7EFD8', walk: '#EFE1BC', walkd: '#D6C294',
+  stone: '#E6DCCC', stoned: '#D2C4AE', pitch: '#7BC66A', plank: '#C98C5A', plankd: '#A86F45', rail: '#7A4A30', gold: '#F7CF4A',
 };
-const ROOFS = [
-  ['#E86A5C', '#B8443D', '#F39283'], ['#5B7FD0', '#3E5DA8', '#86A3E3'], ['#4FA37A', '#377C5A', '#77C29A'],
-  ['#F09A4A', '#C47432', '#F7BC7E'], ['#8E6CC8', '#6A4E9E', '#B096DE'],
-];
-const TREE = [
-  '......KKKK......', '....KKTTTTKK....', '...KTTLLTTTTK...', '..KTTLLTTTTTTK..', '..KTLLTTTTTtTK..',
-  '.KTTTTTTTTTttTK.', '.KTTTtTTTTTTtTK.', '.KTTTTTTTTtTTTK.', '.KtTTTTTTTTTTtK.', '..KtTTTtTTTTtK..',
-  '..KKttTTTTttKK..', '....KKttttKK....', '......KbbK......', '......KbbK......', '.....KKbbKK.....', '....gggggggg....',
-];
-const TREE_PAL = { K: INK, T: '#3E8E57', t: '#2C6B44', L: '#62B46C', b: '#8A5A3C', g: '#6BB05A' };
-const PINE_PAL = { K: INK, T: '#2F7A4E', t: '#225C3B', L: '#4E9A66', b: '#8A5A3C', g: '#4E8A47' };
-
-const isWater = (c) => c === T.WATER;
+const ROOFS = ['#E07A5F', '#C9604F', '#5B7FD0', '#4FA38C', '#E9A050', '#8E6CC8', '#B98A66', '#6E89A8'];
+const WALLS = ['#F6E8CF', '#F3D3B4', '#E3EBD8', '#F2C9C0', '#DDE4F0', '#EFE0A8'];
 const isPaved = (c) => c === T.ROAD || c === T.PATH || c === T.PLAZA || c === T.BRIDGE;
 
-function grassBase(ctx, x, y, tx, ty, base) {
+export function seasonOf(lat, month = new Date().getMonth()) { const m = lat < 0 ? (month + 6) % 12 : month; return m <= 1 || m === 11 ? 'invierno' : m <= 4 ? 'primavera' : m <= 7 ? 'verano' : 'otono'; }
+export function momentNow(d = new Date()) { const k = d.getHours(); return k >= 7 && k < 17 ? 'mañana' : k >= 17 && k < 20 ? 'tarde' : 'noche'; }
+
+const LEAVES = { verano: ['#3E8E57', '#4E9A55', '#357D4C'], primavera: ['#4E9A55', '#F2A8C0', '#62B46C'], otono: ['#D98B3F', '#C9604F', '#E2B04A'], invierno: ['#5E8A6A', '#6E8C78', '#4F7A5E'] };
+const BULBS = [[7, 8, '#F7CF4A'], [12, 6, '#FF7A6B'], [10, 12, '#7FD8FF'], [14, 11, '#F7CF4A'], [6, 12, '#FF9CC0']];
+function tree(kind, col) {
+  return cached(`mt${kind}${col}`, 20, 24, (g) => {
+    if (kind === 'pine') { g.r(9, 18, 3, 5, '#7A4A30'); for (let k = 0; k < 3; k++) g.f([[10, 1 + k * 5], [14.5 + k * 1.5, 8 + k * 5], [5.5 - k * 1.5, 8 + k * 5]], k % 2 ? dk(col, 0.86) : col); g.r(7, 6, 2, 1, lt(col)).r(6, 11, 2, 1, lt(col)); } else {
+      g.r(9, 15, 3, 7, '#8A5A3C').d(10, 9, 7.6, dk(col, 0.82)).d(9.4, 8, 6.4, col).d(7.6, 6, 2.6, lt(col, 1.2)); for (const [x, y] of [[13, 11], [8, 13], [14, 7], [5, 10]]) g.p(x, y, dk(col, 0.7));
+    }
+  });
+}
+
+function ground(ctx, x, y, tx, ty, base) {
   rect(ctx, x, y, TS, TS, base);
-  for (let k = 0; k < 2; k++) {
-    const hx = Math.floor(hash(tx, ty, k) * 13), hy = Math.floor(hash(ty, tx, k + 7) * 14);
-    px(ctx, x + hx, y + hy, C.tuft); px(ctx, x + hx + 2, y + hy, C.tuft); px(ctx, x + hx + 1, y + hy + 1, C.tuft);
+  const d = dk(base, 0.85), l = lt(base, 1.22);
+  for (let k = 0; k < 2; k++) { const hx = Math.floor(hash(tx, ty, k) * 13), hy = Math.floor(hash(ty, tx, k + 7) * 14); px(ctx, x + hx, y + hy, d); px(ctx, x + hx + 2, y + hy, d); px(ctx, x + hx + 1, y + hy + 1, d); }
+  if (hash(tx, ty, 9) < 0.5) px(ctx, x + Math.floor(hash(tx, ty, 3) * 16), y + Math.floor(hash(tx, ty, 4) * 16), l);
+}
+function flower(ctx, x, y, col) { px(ctx, x + 1, y, col); px(ctx, x, y + 1, col); px(ctx, x + 2, y + 1, col); px(ctx, x + 1, y + 2, col); px(ctx, x + 1, y + 1, C.gold); }
+
+// Building tiles → lots of up to 4×3 tiles, so blocks look like houses and not like a pattern.
+function lots(g, W, H) {
+  const used = new Uint8Array(W * H), out = [];
+  const free = (x, y) => x < W && y < H && g[y * W + x] === T.BUILDING && !used[y * W + x];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!free(x, y)) continue;
+    const want = 2 + Math.floor(hash(x, y, 21) * 3), tall = 2 + (hash(x, y, 22) < 0.35 ? 1 : 0);
+    let w = 1; while (w < want && free(x + w, y)) w++;
+    let h = 1; for (; h < tall; h++) { let ok = true; for (let k = 0; k < w; k++) if (!free(x + k, y + h)) ok = false; if (!ok) break; }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) used[(y + j) * W + x + i] = 1;
+    out.push({ x, y, w, h, k: hash(x, y, 23), wins: [] });
   }
-  if (hash(tx, ty, 9) < 0.5) px(ctx, x + Math.floor(hash(tx, ty, 3) * 16), y + Math.floor(hash(tx, ty, 4) * 16), C.glight);
+  return out;
+}
+function building(ctx, b, lit, street) {
+  const g = pen(ctx), X = b.x * TS, Y = b.y * TS, w = b.w * TS, h = b.h * TS, roof = ROOFS[Math.floor(b.k * 97) % ROOFS.length], wall = WALLS[Math.floor(b.k * 53) % WALLS.length];
+  const fh = b.h > 1 ? 15 : 9, rh = h - fh, flat = b.k > 0.62 && b.h > 1, d = dk(roof, 0.8), l = lt(roof, 1.25);
+  g.r(X, Y, w, h, INK);
+  if (flat) { g.r(X + 1, Y + 1, w - 2, rh, '#CFC6D6').r(X + 3, Y + 3, w - 6, rh - 4, '#B9B0C4').r(X + 3, Y + 3, w - 6, 1, '#A59CB4'); if (b.k > 0.8) g.r(X + 5, Y + 5, Math.min(12, w - 12), rh - 9, '#6BB05A').r(X + 6, Y + 6, 3, 2, '#8CCB6E').r(X + 11, Y + 7, 2, 2, '#F27BA0'); else g.r(X + w - 13, Y + 5, 7, 6, INK).r(X + w - 12, Y + 6, 5, 4, '#8E8AA0').r(X + 6, Y + 6, 5, 3, '#8E8AA0'); } else {
+    g.r(X + 1, Y + 1, w - 2, rh, roof).r(X + 1, Y + 1, w - 2, 2, l); for (let y = 5; y < rh; y += 4) { g.r(X + 1, Y + y, w - 2, 1, d); for (let x = (y % 8 === 5 ? 3 : 7); x < w - 1; x += 8) g.r(X + x, Y + y - 3, 1, 3, d); }
+    if (b.w > 2 && b.k < 0.4) g.r(X + w - 11, Y, 6, 7, INK).r(X + w - 10, Y + 1, 4, 5, '#C98670').r(X + w - 10, Y + 1, 4, 1, '#F0D2BC'); if (b.k > 0.3 && b.k < 0.5 && b.w > 1) g.r(X + 6, Y + 6, 7, 6, INK).r(X + 7, Y + 7, 5, 4, '#9AD3F0').p(X + 8, Y + 8, '#FFFFFF');
+  }
+  g.r(X + 1, Y + rh + 1, w - 2, fh - 2, wall).r(X + 1, Y + rh + 1, w - 2, 1, dk(wall, 0.84)).r(X, Y + rh, w, 1, INK);
+  const door = Math.floor(b.k * 31) % b.w, shop = b.h > 1 && street && b.k * 7 % 1 < 0.5, aw = ['#E05A4F', '#3FA39A', '#F2B63C', '#5B7FD0'][Math.floor(b.k * 41) % 4];
+  for (let i = 0; i < b.w; i++) {
+    const x = X + i * TS, y = Y + rh;
+    if (fh < 12) { if (i === door) g.r(x + 5, y + 3, 6, 5, INK).r(x + 6, y + 4, 4, 4, '#8A5A3C'); else { g.r(x + 5, y + 3, 6, 4, dk(wall, 0.6)).r(x + 6, y + 4, 4, 2, '#8CC7E8'); b.wins.push([x + 6, y + 4, 4, 2]); } continue; }
+    if (i === door) { g.r(x + 4, y + 5, 8, 9, INK).r(x + 5, y + 6, 6, 8, '#8A5A3C').r(x + 5, y + 6, 6, 1, '#B57B4E').p(x + 9, y + 10, C.gold); } else if (shop) { g.r(x + 2, y + 7, 12, 7, INK).r(x + 3, y + 8, 10, 5, '#A9DCF2').r(x + 4, y + 9, 3, 1, '#FFFFFF'); b.wins.push([x + 3, y + 8, 10, 5]); for (let k = 0; k < 14; k += 2) g.r(x + 1 + k, y + 4, 2, 4, (k / 2) % 2 ? '#FFF6E3' : aw); g.r(x + 1, y + 3, 14, 1, INK); } else for (const wx of [2, 9]) { g.r(x + wx, y + 4, 5, 6, dk(wall, 0.6)).r(x + wx + 1, y + 5, 3, 4, '#8CC7E8').p(x + wx + 1, y + 5, '#FFFFFF'); b.wins.push([x + wx + 1, y + 5, 3, 4]); }
+  }
+  void lit;
 }
 
-function flower(ctx, x, y, col) {
-  px(ctx, x + 1, y, col); px(ctx, x, y + 1, col); px(ctx, x + 2, y + 1, col); px(ctx, x + 1, y + 2, col); px(ctx, x + 1, y + 1, C.gold);
-}
-
-export function renderTerrain(city) {
-  const W = city.w, H = city.h, g = decode(city.grid), bc = decode(city.bcol);
+// opts: { moment, season, xmas }
+export function renderTerrain(city, { moment = 'mañana', season = 'verano', xmas = false } = {}) {
+  const W = city.w, H = city.h, g = decode(city.grid), night = moment === 'noche';
   const [cv, ctx] = canvas(W * TS, H * TS);
   const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? T.GRASS : g[y * W + x]);
-  const bcol = (x, y) => bc[y * W + x];
-  const trees = [];
+  const trees = [], lamps = [], leaf = LEAVES[season], grassTint = season === 'otono' ? '#E2C46E' : season === 'invierno' ? '#B9C9A8' : null, tint = (c) => (grassTint ? mix(c, grassTint, 0.28) : c);
+  const G = { grass: tint(C.grass), meadow: tint(C.meadow), park: tint(C.park), forest: tint(C.forest) };
+  const spots = []; const water = [];
 
   for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
-    const c = g[ty * W + tx], x = tx * TS, y = ty * TS, n = (dx, dy) => at(tx + dx, ty + dy);
-    const h = hash(tx, ty);
+    const c = g[ty * W + tx], x = tx * TS, y = ty * TS, n = (dx, dy) => at(tx + dx, ty + dy), h = hash(tx, ty);
     switch (c) {
-      case T.PARK:
-        grassBase(ctx, x, y, tx, ty, C.park);
-        if (h < 0.3) trees.push([x, y, TREE_PAL]);
-        else if (h < 0.5) flower(ctx, x + 4 + Math.floor(h * 20) % 8, y + 6, ['#F27BA0', '#FFFFFF', '#F7CF4A'][Math.floor(h * 30) % 3]);
-        break;
-      case T.FOREST:
-        grassBase(ctx, x, y, tx, ty, C.forest);
-        if (h < 0.75) trees.push([x + Math.floor(hash(tx, ty, 5) * 5) - 2, y + Math.floor(hash(tx, ty, 6) * 4) - 2, h < 0.35 ? PINE_PAL : TREE_PAL]);
-        break;
-      case T.MEADOW:
-        grassBase(ctx, x, y, tx, ty, C.meadow);
-        if (h < 0.35) flower(ctx, x + 3 + Math.floor(hash(tx, ty, 2) * 9), y + 3 + Math.floor(hash(tx, ty, 8) * 9), ['#F27BA0', '#FFFFFF', '#F7CF4A'][Math.floor(h * 30) % 3]);
-        break;
-      case T.FARM:
-        for (let k = 0; k < TS; k += 2) rect(ctx, x, y + k, TS, 2, (ty * 8 + k / 2) % 2 ? C.farm1 : C.farm2);
-        break;
+      case T.PARK: ground(ctx, x, y, tx, ty, G.park); if (h < 0.34) trees.push([x, y, 'round', leaf[Math.floor(h * 60) % 3]]); else if (h < 0.5 && season !== 'invierno') flower(ctx, x + 4 + (Math.floor(h * 20) % 8), y + 6, ['#F27BA0', '#FFFFFF', '#F7CF4A'][Math.floor(h * 30) % 3]); break;
+      case T.FOREST: ground(ctx, x, y, tx, ty, G.forest); if (h < 0.78) trees.push([x + Math.floor(hash(tx, ty, 5) * 5) - 2, y + Math.floor(hash(tx, ty, 6) * 4) - 2, h < 0.4 ? 'pine' : 'round', h < 0.4 ? '#2F7A4E' : leaf[Math.floor(h * 60) % 3]]); break;
+      case T.MEADOW: ground(ctx, x, y, tx, ty, G.meadow); if (h < 0.3 && season !== 'invierno') flower(ctx, x + 3 + Math.floor(hash(tx, ty, 2) * 9), y + 3 + Math.floor(hash(tx, ty, 8) * 9), ['#F27BA0', '#FFFFFF', '#F7CF4A'][Math.floor(h * 30) % 3]); break;
+      case T.FARM: { const a = (Math.floor(tx / 5) + Math.floor(ty / 4)) % 3, cc = [['#C9D98A', '#B0C46A'], ['#E6CF7E', '#D4B95E'], ['#A9CC74', '#90B65C']][a]; for (let k = 0; k < TS; k += 4) { rect(ctx, x, y + k, TS, 2, cc[0]); rect(ctx, x, y + k + 2, TS, 2, cc[1]); } if (tx % 5 === 0) rect(ctx, x, y, 1, TS, dk(cc[1], 0.84)); if (ty % 4 === 0) rect(ctx, x, y, TS, 1, dk(cc[1], 0.84)); break; }
       case T.WATER: {
-        rect(ctx, x, y, TS, TS, C.water);
-        if (h < 0.4) rect(ctx, x + Math.floor(hash(tx, ty, 2) * 10), y + 3 + Math.floor(hash(tx, ty, 3) * 10), 4, 1, C.foam);
-        const edge = (dx, dy) => !isWater(n(dx, dy)) && n(dx, dy) !== T.BRIDGE;
-        if (edge(0, -1)) { rect(ctx, x, y, TS, 1, INK); rect(ctx, x, y + 1, TS, 2, C.deep); }
-        if (edge(0, 1)) { rect(ctx, x, y + 15, TS, 1, INK); rect(ctx, x, y + 13, TS, 2, C.deep); }
-        if (edge(-1, 0)) { rect(ctx, x, y, 1, TS, INK); rect(ctx, x + 1, y, 2, TS, C.deep); }
-        if (edge(1, 0)) { rect(ctx, x + 15, y, 1, TS, INK); rect(ctx, x + 13, y, 2, TS, C.deep); }
+        rect(ctx, x, y, TS, TS, C.water); water.push([tx, ty]);
+        const land = (dx, dy) => { const q = n(dx, dy); return q !== T.WATER && q !== T.BRIDGE; }, far = !land(0, -1) && !land(0, 1) && !land(-1, 0) && !land(1, 0) && !land(-2, 0) && !land(2, 0) && !land(0, -2) && !land(0, 2);
+        if (far) rect(ctx, x, y, TS, TS, mix(C.water, C.deep, 0.75)); if (h < 0.35) rect(ctx, x + Math.floor(hash(tx, ty, 2) * 10), y + 3 + Math.floor(hash(tx, ty, 3) * 10), 4, 1, lt(C.water, 1.3));
+        const bank = '#C9AE78', inkb = '#3E6E96';
+        if (land(0, -1)) { rect(ctx, x, y, TS, 3, n(0, -1) === T.SAND ? C.sand : bank); rect(ctx, x, y + 3, TS, 1, inkb); rect(ctx, x, y + 4, TS, 1, C.foam); }
+        if (land(0, 1)) { rect(ctx, x, y + 14, TS, 2, n(0, 1) === T.SAND ? C.sand : bank); rect(ctx, x, y + 13, TS, 1, C.foam); }
+        if (land(-1, 0)) { rect(ctx, x, y, 2, TS, n(-1, 0) === T.SAND ? C.sand : bank); rect(ctx, x + 2, y, 1, TS, C.foam); }
+        if (land(1, 0)) { rect(ctx, x + 14, y, 2, TS, n(1, 0) === T.SAND ? C.sand : bank); rect(ctx, x + 13, y, 1, TS, C.foam); }
         break;
       }
-      case T.SAND:
-        rect(ctx, x, y, TS, TS, C.sand);
-        for (let k = 0; k < 3; k++) px(ctx, x + Math.floor(hash(tx, ty, k) * 16), y + Math.floor(hash(ty, tx, k) * 16), C.sandd);
-        break;
+      case T.SAND: rect(ctx, x, y, TS, TS, C.sand); for (let k = 0; k < 3; k++) px(ctx, x + Math.floor(hash(tx, ty, k) * 16), y + Math.floor(hash(ty, tx, k) * 16), C.sandd); if (h < 0.05 && season !== 'invierno') spots.push([x, y, h]); break;
       case T.ROAD: {
-        rect(ctx, x, y, TS, TS, C.road);
-        if (h < 0.5) px(ctx, x + Math.floor(hash(tx, ty, 1) * 16), y + Math.floor(hash(tx, ty, 2) * 16), C.roadd);
-        if (!isPaved(n(0, -1))) rect(ctx, x, y, TS, 1, C.roadd);
-        if (!isPaved(n(0, 1))) rect(ctx, x, y + 15, TS, 1, C.roadd);
-        if (!isPaved(n(-1, 0))) rect(ctx, x, y, 1, TS, C.roadd);
-        if (!isPaved(n(1, 0))) rect(ctx, x + 15, y, 1, TS, C.roadd);
+        rect(ctx, x, y, TS, TS, C.road); if (h < 0.4) px(ctx, x + Math.floor(hash(tx, ty, 1) * 16), y + Math.floor(hash(tx, ty, 2) * 16), C.roadd);
+        const N = isPaved(n(0, -1)), S = isPaved(n(0, 1)), Wt = isPaved(n(-1, 0)), E = isPaved(n(1, 0)), rv = n(0, -1) === T.ROAD || n(0, 1) === T.ROAD, rh = n(-1, 0) === T.ROAD || n(1, 0) === T.ROAD;
+        if (!N) rect(ctx, x, y, TS, 2, C.walk); if (!S) rect(ctx, x, y + 14, TS, 2, C.walk); if (!Wt) rect(ctx, x, y, 2, TS, C.walk); if (!E) rect(ctx, x + 14, y, 2, TS, C.walk);
+        if (rh && !rv) rect(ctx, x + 4, y + 7, 7, 1, C.dash); else if (rv && !rh) rect(ctx, x + 7, y + 4, 1, 7, C.dash);
+        if (hash(tx, ty, 31) < 0.1 && (!N || !S || !Wt || !E)) lamps.push([x + (Wt ? 12 : 1), y - 6]);
         break;
       }
       case T.PATH: {
-        grassBase(ctx, x, y, tx, ty, C.grass);
+        ground(ctx, x, y, tx, ty, G.grass);
+        const nb = [n(0, -1), n(0, 1), n(-1, 0), n(1, 0)], urban = nb.some((q) => q === T.BUILDING);
+        if (urban) { rect(ctx, x, y, TS, TS, C.walk); if (!isPaved(nb[0])) rect(ctx, x, y, TS, 1, C.walkd); if (!isPaved(nb[1])) rect(ctx, x, y + 15, TS, 1, C.walkd); if (!isPaved(nb[2])) rect(ctx, x, y, 1, TS, C.walkd); if (!isPaved(nb[3])) rect(ctx, x + 15, y, 1, TS, C.walkd); if (h < 0.4) { px(ctx, x + Math.floor(hash(tx, ty, 1) * 14) + 1, y + Math.floor(hash(tx, ty, 2) * 14) + 1, C.walkd); px(ctx, x + Math.floor(hash(tx, ty, 5) * 14) + 1, y + Math.floor(hash(tx, ty, 7) * 14) + 1, C.walkd); } if (hash(tx, ty, 31) < 0.07) lamps.push([x + 11, y - 5]); else if (hash(tx, ty, 32) < 0.05) trees.push([x, y - 4, 'round', leaf[0]]); break; }
         const arms = [[0, -1, 5, 0, 6, 8], [0, 1, 5, 8, 6, 8], [-1, 0, 0, 5, 8, 6], [1, 0, 8, 5, 8, 6]];
-        rect(ctx, x + 4, y + 4, 8, 8, C.roadd); rect(ctx, x + 5, y + 5, 6, 6, C.road);
-        for (const [dx, dy, ax, ay, aw, ah] of arms) if (isPaved(n(dx, dy))) {
-          rect(ctx, x + ax - (dx ? 0 : 1), y + ay - (dy ? 0 : 1), aw + (dx ? 0 : 2), ah + (dy ? 0 : 2), C.roadd);
-        }
-        for (const [dx, dy, ax, ay, aw, ah] of arms) if (isPaved(n(dx, dy))) rect(ctx, x + ax, y + ay, aw, ah, C.road);
-        rect(ctx, x + 5, y + 5, 6, 6, C.road);
+        rect(ctx, x + 4, y + 4, 8, 8, C.walkd); for (const [dx, dy, ax, ay, aw, ah] of arms) if (isPaved(n(dx, dy))) rect(ctx, x + ax - (dx ? 0 : 1), y + ay - (dy ? 0 : 1), aw + (dx ? 0 : 2), ah + (dy ? 0 : 2), C.walkd);
+        for (const [dx, dy, ax, ay, aw, ah] of arms) if (isPaved(n(dx, dy))) rect(ctx, x + ax, y + ay, aw, ah, C.walk); rect(ctx, x + 5, y + 5, 6, 6, C.walk);
         break;
       }
-      case T.PLAZA:
-        rect(ctx, x, y, TS, TS, C.stone);
-        rect(ctx, x, y, TS, 1, C.stoned); rect(ctx, x, y + 8, TS, 1, C.stoned);
-        rect(ctx, x, y, 1, TS, C.stoned); rect(ctx, x + 8, y, 1, TS, C.stoned);
-        break;
-      case T.PITCH:
-        rect(ctx, x, y, TS, TS, (tx + ty) % 2 ? C.pitch : '#86CF72');
-        if (n(0, -1) !== T.PITCH) rect(ctx, x, y + 1, TS, 1, '#FFFFFF');
-        if (n(0, 1) !== T.PITCH) rect(ctx, x, y + 14, TS, 1, '#FFFFFF');
-        if (n(-1, 0) !== T.PITCH) rect(ctx, x + 1, y, 1, TS, '#FFFFFF');
-        if (n(1, 0) !== T.PITCH) rect(ctx, x + 14, y, 1, TS, '#FFFFFF');
-        break;
+      case T.PLAZA: rect(ctx, x, y, TS, TS, (tx + ty) % 2 ? C.stone : '#DED2BE'); rect(ctx, x, y, TS, 1, C.stoned); rect(ctx, x, y, 1, TS, C.stoned); rect(ctx, x + 5, y + 5, 6, 6, (tx + ty) % 2 ? '#DDD0BB' : C.stone); break;
+      case T.PITCH: rect(ctx, x, y, TS, TS, (tx + ty) % 2 ? C.pitch : '#86CF72'); if (n(0, -1) !== T.PITCH) rect(ctx, x, y + 1, TS, 1, '#FFFFFF'); if (n(0, 1) !== T.PITCH) rect(ctx, x, y + 14, TS, 1, '#FFFFFF'); if (n(-1, 0) !== T.PITCH) rect(ctx, x + 1, y, 1, TS, '#FFFFFF'); if (n(1, 0) !== T.PITCH) rect(ctx, x + 14, y, 1, TS, '#FFFFFF'); break;
       case T.BRIDGE: {
-        const vertical = isPaved(n(0, -1)) || isPaved(n(0, 1)) || n(0, -1) === T.BRIDGE;
-        rect(ctx, x, y, TS, TS, C.plank);
-        if (vertical) {
-          for (let k = 1; k < TS; k += 3) rect(ctx, x, y + k, TS, 1, C.plankd);
-          rect(ctx, x, y, 2, TS, C.rail); rect(ctx, x + 14, y, 2, TS, C.rail);
-        } else {
-          for (let k = 1; k < TS; k += 3) rect(ctx, x + k, y, 1, TS, C.plankd);
-          rect(ctx, x, y, TS, 2, C.rail); rect(ctx, x, y + 14, TS, 2, C.rail);
-        }
+        const v = isPaved(n(0, -1)) || isPaved(n(0, 1)); rect(ctx, x, y, TS, TS, C.plank);
+        if (v) { for (let k = 1; k < TS; k += 3) rect(ctx, x, y + k, TS, 1, C.plankd); if (!isPaved(n(-1, 0))) rect(ctx, x, y, 2, TS, C.rail); if (!isPaved(n(1, 0))) rect(ctx, x + 14, y, 2, TS, C.rail); } else { for (let k = 1; k < TS; k += 3) rect(ctx, x + k, y, 1, TS, C.plankd); rect(ctx, x, y, TS, 2, C.rail); rect(ctx, x, y + 14, TS, 2, C.rail); }
         break;
       }
-      case T.BUILDING: {
-        const [r, rd, rl] = ROOFS[bcol(tx, ty) % 5];
-        const bN = n(0, -1) === T.BUILDING, bS = n(0, 1) === T.BUILDING, bW = n(-1, 0) === T.BUILDING, bE = n(1, 0) === T.BUILDING;
-        const diff = (dx, dy) => at(tx + dx, ty + dy) === T.BUILDING && bcol(tx + dx, ty + dy) !== bcol(tx, ty);
-        const facade = !bS || ty % 2 === 1;
-        const roofH = facade ? 9 : TS;
-        rect(ctx, x, y, TS, roofH, r);
-        for (let k = 2; k < roofH; k += 3) rect(ctx, x, y + k, TS, 1, rd);
-        if (!bN || diff(0, -1) || ty % 2 === 0) { rect(ctx, x, y, TS, 1, INK); rect(ctx, x, y + 1, TS, 1, rl); }
-        if (facade) {
-          rect(ctx, x, y + 9, TS, 1, rd); rect(ctx, x, y + 10, TS, 1, INK);
-          rect(ctx, x, y + 11, TS, 4, C.wall); rect(ctx, x, y + 11, TS, 1, C.walld); rect(ctx, x, y + 15, TS, 1, INK);
-          if (hash(tx, ty, 11) < 0.22) { rect(ctx, x + 6, y + 11, 4, 4, INK); rect(ctx, x + 7, y + 12, 2, 3, C.door); }
-          else for (const wx of [3, 10]) { rect(ctx, wx + x, y + 12, 3, 2, C.glass); px(ctx, wx + x, y + 12, '#FFFFFF'); }
-        }
-        if (!bW || diff(-1, 0)) rect(ctx, x, y, 1, TS, INK);
-        if (!bE || diff(1, 0)) rect(ctx, x + 15, y, 1, TS, INK);
-        break;
-      }
-      default:
-        grassBase(ctx, x, y, tx, ty, C.grass);
+      case T.BUILDING: break;
+      default: ground(ctx, x, y, tx, ty, G.grass); if (h < 0.03) trees.push([x, y - 2, 'round', leaf[0]]);
     }
   }
+  const bs = lots(g, W, H);
+  for (const b of bs) { let street = false; for (let i = 0; i < b.w; i++) if (isPaved(at(b.x + i, b.y + b.h))) street = true; building(ctx, b, night, street); }
+  for (const [x, y, k] of spots) { const c = ['#E05A4F', '#5B7FD0', '#F7CF4A'][Math.floor(k * 1000) % 3]; disc(ctx, x + 8, y + 7, 7, INK); disc(ctx, x + 8, y + 7, 6, c); rect(ctx, x + 7, y + 1, 2, 12, '#FFF6E3'); rect(ctx, x + 2, y + 6, 12, 2, '#FFF6E3'); }
   trees.sort((a, b) => a[1] - b[1]);
-  for (const [x, y, pal] of trees) stamp(ctx, x, y, TREE, pal);
-  return cv;
+  for (const [x, y, k, c] of trees) { ctx.fillStyle = 'rgba(42,31,45,.18)'; ctx.fillRect(x + 1, y + 13, 14, 3); ctx.drawImage(tree(k, c), x - 2, y - 8); }
+  for (const [x, y] of lamps) { rect(ctx, x + 1, y + 3, 1, 9, INK); rect(ctx, x, y, 3, 3, INK); px(ctx, x + 1, y + 1, C.gold); }
+  if (moment === 'tarde') { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#FFE2C4'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over'; }
+  if (night) {
+    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#9498DA'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over';
+    for (const [x, y] of lamps) { ctx.globalAlpha = 0.16; disc(ctx, x + 1, y + 4, 15, '#FFE9A8'); ctx.globalAlpha = 0.2; disc(ctx, x + 1, y + 4, 9, '#FFE9A8'); ctx.globalAlpha = 1; rect(ctx, x, y, 3, 3, '#FFF3C4'); }
+  }
+  if (xmas) for (const [x, y] of trees) if (hash(x, y, 51) < 0.45) for (const [bx, by, c] of BULBS) px(ctx, x - 2 + bx, y - 8 + by, c);
+  if (moment !== 'mañana') for (const b of bs) for (const [i, w] of b.wins.entries()) if (hash(b.x * 7 + i, b.y, 41) < (night ? 0.5 : 0.25)) { rect(ctx, w[0], w[1], w[2], w[3], hash(b.x, i, b.y) < 0.8 ? '#FCE08A' : '#FFC27A'); px(ctx, w[0], w[1], '#FFF6D8'); }
+  return { cv, water, lots: bs };
 }
 
 // Explored mask: tiles within R of any anchor [tx,ty].
 export function exploredMask(city, anchors, R = 9) {
   const W = city.w, H = city.h, m = new Uint8Array(W * H);
   for (const [ax, ay] of anchors) {
-    const x0 = Math.max(0, Math.floor(ax - R)), x1 = Math.min(W - 1, Math.ceil(ax + R));
-    const y0 = Math.max(0, Math.floor(ay - R)), y1 = Math.min(H - 1, Math.ceil(ay + R));
+    const x0 = Math.max(0, Math.floor(ax - R)), x1 = Math.min(W - 1, Math.ceil(ax + R)), y0 = Math.max(0, Math.floor(ay - R)), y1 = Math.min(H - 1, Math.ceil(ay + R));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((x + 0.5 - ax) ** 2 + (y + 0.5 - ay) ** 2 <= R * R) m[y * W + x] = 1;
   }
   let n = 0; for (let i = 0; i < m.length; i++) n += m[i];
   return { mask: m, pct: Math.round((100 * n) / m.length) };
 }
 
-export function renderFog(city, mask) {
-  const W = city.w, H = city.h;
-  const [cv, ctx] = canvas(W * TS, H * TS);
-  const un = (x, y) => x < 0 || y < 0 || x >= W || y >= H || !mask[y * W + x];
-  const edge = [], inner = [];
+export function renderFog(city, mask, night = false) {
+  const W = city.w, H = city.h, [cv, ctx] = canvas(W * TS, H * TS), F = night ? ['#4A4878', '#7E7CB0', '#9A98C8', '#8C8ABC'] : ['#8F86B0', '#D9D0EA', '#F4F0FA', '#E4DDF0'];
+  const un = (x, y) => x < 0 || y < 0 || x >= W || y >= H || !mask[y * W + x], edge = [], inner = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (!un(x, y)) continue;
     const border = !un(x - 1, y) || !un(x + 1, y) || !un(x, y - 1) || !un(x, y + 1) || !un(x - 1, y - 1) || !un(x + 1, y + 1) || !un(x + 1, y - 1) || !un(x - 1, y + 1);
     (border ? edge : inner).push([x, y]);
   }
   const ctr = ([x, y]) => [x * TS + 8 + Math.round((hash(x, y, 1) - 0.5) * 4), y * TS + 8 + Math.round((hash(x, y, 2) - 0.5) * 4)];
-  for (const t of edge) { const [cx, cy] = ctr(t); disc(ctx, cx, cy, 12, '#8F86B0'); }
-  for (const t of edge) { const [cx, cy] = ctr(t); disc(ctx, cx, cy, 11, '#D9D0EA'); }
-  for (const t of edge) { const [cx, cy] = ctr(t); disc(ctx, cx - 1, cy - 1, 9, '#F4F0FA'); }
-  for (const [x, y] of inner) {
-    rect(ctx, x * TS, y * TS, TS, TS, '#F4F0FA');
-    if (hash(x, y, 3) < 0.12) { rect(ctx, x * TS + 3, y * TS + 9, 10, 1, '#E4DDF0'); rect(ctx, x * TS + 5, y * TS + 10, 6, 1, '#E4DDF0'); }
-  }
+  for (const t of edge) { const [cx, cy] = ctr(t); disc(ctx, cx, cy, 12, F[0]); }
+  for (const t of edge) { const [cx, cy] = ctr(t); disc(ctx, cx, cy, 11, F[1]); }
+  for (const t of edge) { const [cx, cy] = ctr(t); disc(ctx, cx - 1, cy - 1, 9, F[2]); }
+  for (const [x, y] of inner) { rect(ctx, x * TS, y * TS, TS, TS, F[2]); if (hash(x, y, 3) < 0.12) { rect(ctx, x * TS + 3, y * TS + 9, 10, 1, F[3]); rect(ctx, x * TS + 5, y * TS + 10, 6, 1, F[3]); } }
   return cv;
 }

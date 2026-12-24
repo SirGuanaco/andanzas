@@ -90,6 +90,7 @@ export function rng(seed) {
 }
 
 const urlCache = new Map();
+export const hasURL = (key, scale = 1) => urlCache.has(key + '@' + scale);
 export function toURL(key, w, h, draw, scale = 1) {
   const k = key + '@' + scale;
   if (urlCache.has(k)) return urlCache.get(k);

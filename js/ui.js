@@ -1,6 +1,7 @@
 // Tiny DOM helpers: element builder, sheets (full-screen pages with back-button support), toast, confirm.
 import { spriteURL } from './pixel/sprites.js';
 import { iconURL, heartURL } from './pixel/icons.js';
+import { sfx } from './sound.js';
 
 const PROPS = new Set(['value', 'checked', 'disabled', 'selected', 'type', 'min', 'max']);
 
@@ -27,8 +28,8 @@ export function h(tag, props, ...children) {
 
 export const app = () => document.getElementById('app');
 
-export const sprite = (look, size = 48, alt = '') => h('img.px.spr', { src: spriteURL(look, 4), width: size, height: size, alt, draggable: 'false' });
-export const icon = (name, size = 24, alt = '') => h('img.px', { src: iconURL(name, 4), width: size, height: size, alt, draggable: 'false' });
+export const sprite = (look, size = 48, alt = '') => h('img.px.spr', { src: spriteURL(look, 1), width: size, height: size, alt, draggable: 'false' });
+export const icon = (name, size = 24, alt = '') => h('img.px', { src: iconURL(name, 1), width: size, height: size, alt, draggable: 'false' });
 
 export function hearts(n, { big = false, onSet } = {}) {
   const box = h('span.hearts' + (big ? '.big' : ''), { role: onSet ? 'radiogroup' : 'img', 'aria-label': `${n} de 5 corazones` });
@@ -48,13 +49,13 @@ const SID = Math.random().toString(36).slice(2);
 history.replaceState({ sid: SID, sheet: 0 }, '');
 const depthOf = (st) => (st && st.sid === SID ? st.sheet || 0 : 0);
 
-export function openSheet({ title, render, foot, onClose, className = '' }) {
+export function openSheet({ title, render, foot, onClose, guard = null, className = '' }) {
   const body = h('div.sheet-body');
   const footEl = h('div.sheet-foot');
   const titleEl = h('h2', null, title || '');
   const el = h('section.sheet' + (className ? '.' + className : ''), { role: 'dialog', 'aria-modal': 'true', 'aria-label': title || '' },
     h('header.sheet-head',
-      h('button.back', { type: 'button', 'aria-label': 'Volver', onClick: () => history.back() }, '←'),
+      h('button.back', { type: 'button', 'aria-label': 'Volver', onClick: () => { sfx('back'); history.back(); } }, '←'),
       titleEl),
     body, footEl);
   const s = {
@@ -73,8 +74,8 @@ export function openSheet({ title, render, foot, onClose, className = '' }) {
       footEl.replaceChildren(...f);
       footEl.hidden = !f.length;
     },
-    close() { if (stack.includes(s)) history.back(); },
-    onClose,
+    close() { s.guard = null; if (stack.includes(s)) history.back(); },
+    onClose, guard,
   };
   stack.push(s);
   history.pushState({ sid: SID, sheet: stack.length }, '');
@@ -89,7 +90,12 @@ export function closeAllSheets() {
 }
 
 window.addEventListener('popstate', () => {
-  const depth = depthOf(history.state);
+  const depth = depthOf(history.state), top = stack[stack.length - 1];
+  if (top && top.guard && stack.length === depth + 1) {   // unsaved work: stay until they decide
+    history.pushState({ sid: SID, sheet: stack.length }, '');
+    top.guard().then((ok) => { if (ok) top.close(); });
+    return;
+  }
   while (stack.length > depth) {
     const s = stack.pop();
     s.el.classList.add('closing');
@@ -116,7 +122,7 @@ export function confirmDialog({ title, text, yes = 'Sí', no = 'Cancelar', dange
     const bg = h('div.dialog-bg', { onClick: (e) => e.target === bg && done(false) },
       h('div.dialog.panel', { role: 'alertdialog', 'aria-label': title },
         h('h3', null, title),
-        h('p', null, text),
+        text ? h('p', null, text) : h('div', { style: { height: '14px' } }),
         h('div.row',
           h('button.btn.grow', { type: 'button', onClick: () => done(false) }, no),
           h('button.btn.grow' + (danger ? '.primary' : '.yes'), { type: 'button', onClick: () => done(true) }, yes))));
@@ -136,3 +142,6 @@ export const monthLabel = (d) => { const [y, m] = d.split('-').map(Number); retu
 export const MOMENTS = [['mañana', 'Mañana'], ['tarde', 'Tarde'], ['noche', 'Noche']];
 export const momentName = (k) => (MOMENTS.find((m) => m[0] === k) || ['', ''])[1];
 export const fmtNum = (n) => n.toLocaleString('es-ES');
+
+// A soft click on every button that doesn't make its own sound.
+document.addEventListener('pointerdown', (e) => { if (e.target.closest?.('button, .toggle')) sfx('step'); }, { passive: true });

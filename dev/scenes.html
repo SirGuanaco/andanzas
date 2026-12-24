@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Prueba de escenas</title>
+<style>body{background:#2A1F2D;font:11px sans-serif;margin:6px;color:#fff;display:flex;flex-wrap:wrap;gap:6px}img{image-rendering:pixelated;display:block}figure{margin:0}</style></head>
+<body><script type="module">
+import { VENUES } from '../js/scene/venues.js';
+import { sceneCanvas } from '../js/scene/stage.js';
+import { upscale } from '../js/pixel/paint.js';
+import { DEFAULT_LOOKS, randomLook } from '../js/pixel/sprites.js';
+import { rng } from '../js/pixel/core.js';
+const q = new URLSearchParams(location.search), S = +(q.get('s') || 2), n = +(q.get('n') || 2), seed = +(q.get('seed') || 1);
+const cast = [{ id: 'a', look: DEFAULT_LOOKS.a }, { id: 'b', look: DEFAULT_LOOKS.b }];
+for (let i = 2; i < n; i++) cast.push({ id: 'g' + i, look: randomLook('persona', rng(i * 91)) });
+if (q.get('pet')) cast.push({ id: 'p', look: { kind: 'perro', fur: '#E2A65E' } });
+const ms = q.get('m') ? [q.get('m')] : ['mañana', 'tarde', 'noche'];
+let ids = Object.keys(VENUES); if (q.get('v')) ids = q.get('v').split(','); const from = +(q.get('from') || 0); ids = ids.slice(from, from + +(q.get('k') || 60));
+const t0 = performance.now();
+ids.forEach((id, i) => { try { const cv = upscale(sceneCanvas({ venue: id, seed, moment: ms[i % ms.length], weather: q.get('w') || '', cast }, +(q.get('t') || 0)), S); const f = document.createElement('figure'); f.append(cv, id); document.body.append(f); } catch (e) { console.error(id, e.stack); document.body.append('FALLO ' + id + ': ' + e.message); } });
+document.title = 'ok ' + Math.round(performance.now() - t0) + ' ms';
+</script></body></html>

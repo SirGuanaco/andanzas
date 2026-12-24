@@ -11,7 +11,7 @@ export const me = () => auth?.currentUser?.uid || null;
 export const myProfile = () => profile;
 
 const clean = (o) => JSON.parse(JSON.stringify(o));
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ALPHABET = 'ACDEFHJKMNPQRTUVWXY34679';        // nothing that looks like something else
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHABET[b % ALPHABET.length]).join('');
 export const normCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 export const showCode = (c) => (c ? `${c.slice(0, 3)} ${c.slice(3)}` : '');
@@ -61,8 +61,12 @@ export function updateProfile({ name, look }) {
 export async function lookupCode(code) {
   const c = normCode(code);
   if (c.length !== 6) return null;
-  const s = await F.getDoc(F.doc(db, 'codes', c));
-  return s.exists() ? { ...s.data(), code: c } : null;
+  // Older codes may have a Z that reads like a 2, or an S like a 5: try those readings too.
+  const twin = { Z: '2', 2: 'Z', S: '5', 5: 'S' };
+  let tries = [c];
+  [...c].forEach((ch, i) => { if (twin[ch] && tries.length < 16) tries = tries.concat(tries.map((t) => t.slice(0, i) + twin[ch] + t.slice(i + 1))); });
+  for (const t of tries) { const s = await F.getDoc(F.doc(db, 'codes', t)); if (s.exists()) return { ...s.data(), code: t }; }
+  return null;
 }
 
 export async function sendInvite(to, since) {
@@ -95,13 +99,14 @@ export const watchOutgoing = (cb) => F.onSnapshot(
 // Only Andanzas the server has confirmed (a just-created one is visible locally a moment earlier).
 export const watchAndanzas = (cb) => F.onSnapshot(
   F.query(F.collection(db, 'andanzas'), F.where('members', 'array-contains', me())), { includeMetadataChanges: true },
-  (qs) => cb(qs.docs.filter((d) => !d.metadata.hasPendingWrites).map((d) => ({ ...d.data(), id: d.id }))), warn);
+  (qs) => cb(qs.docs.filter((d) => !d.metadata.hasPendingWrites && !d.data().closed).map((d) => ({ ...d.data(), id: d.id }))), warn);
 
 // ---------------------------------------------------------------- one Andanza, live
 // Calls onMeta(doc) and onCol(name, items) on every change; returns { sink, close, loaded }.
+const COLS = ['people', 'places', 'plans', 'stuff', 'photos', 'cities'];
 export function openAndanza(aid, { onMeta, onCol }) {
   const ref = F.doc(db, 'andanzas', aid);
-  let pending = 4, resolveLoaded, closed = false;
+  let pending = 1 + COLS.length, resolveLoaded, closed = false;
   const loaded = new Promise((r) => (resolveLoaded = r));
   setTimeout(() => resolveLoaded(), 10000);
   const unsubs = {};
@@ -118,14 +123,35 @@ export function openAndanza(aid, { onMeta, onCol }) {
     });
   }
   listen('meta', ref, (s) => s.exists() && onMeta({ ...s.data(), id: s.id }));
-  for (const c of ['people', 'places', 'plans']) listen(c, F.collection(ref, c), (qs) => onCol(c, list(qs)));
+  for (const c of COLS) listen(c, F.collection(ref, c), (qs) => onCol(c, list(qs)));
   const sink = {
     put: (col, id, obj) => F.setDoc(F.doc(ref, col, id), clean(obj)).catch(warn),
+    patch: (col, id, fields) => F.updateDoc(F.doc(ref, col, id), clean(fields)).catch(warn),
     del: (col, id) => F.deleteDoc(F.doc(ref, col, id)).catch(warn),
     meta: (fields) => F.updateDoc(ref, clean(fields)).catch(warn),
     profile: updateProfile,
   };
   return { sink, loaded, close: () => { closed = true; Object.values(unsubs).forEach((u) => u()); } };
+}
+
+// ---------------------------------------------------------------- deleting for real
+// Deletes everything inside an Andanza and leaves it blank and closed for both.
+export async function wipeAndanza(aid) {
+  const ref = F.doc(db, 'andanzas', aid);
+  for (const c of COLS) {
+    const qs = await F.getDocs(F.collection(ref, c));
+    for (let i = 0; i < qs.docs.length; i += 400) { const b = F.writeBatch(db); qs.docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit(); }
+  }
+  await F.updateDoc(ref, { profiles: {}, since: '', city: null, home: null, house: null, closed: true });
+}
+// Deletes your profile, your code, your invitations and the account itself.
+export async function deleteAccount() {
+  const uid = me();
+  for (const f of ['from', 'to']) { const qs = await F.getDocs(F.query(F.collection(db, 'invites'), F.where(f, '==', uid))); for (const d of qs.docs) await F.deleteDoc(d.ref); }
+  if (profile?.code) await F.deleteDoc(F.doc(db, 'codes', profile.code));
+  await F.deleteDoc(F.doc(db, 'users', uid));
+  profile = null;
+  await A.deleteUser(auth.currentUser);
 }
 
 let onError = null;

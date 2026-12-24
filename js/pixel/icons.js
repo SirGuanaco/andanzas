@@ -16,14 +16,28 @@ const ICONS = {
   diario: [['............', '.KKKKKKKKKK.', '.KBYYYYYYYK.', '.KBYKKKKYYK.', '.KBYYYYYYYK.', '.KBYYYYYYYK.', '.KBYYYYYYYK.', '.KBYYYYYYYK.', '.KBWWWWWWWK.', '.KKKKKKKKKK.', '............', '............'], { B: '#B8443D', Y: '#F27BA0', W: '#FFF6E3' }],
   pandilla: [['............', '..KKK...KKK.', '.KAAAK.KBBBK', '.KAAAK.KBBBK', '..KKK...KKK.', '.KKKKK.KKKKK', 'KAAAAAKBBBBK', 'KAAAAAKBBBBK', 'KKKKKKKKKKKK', '............', '............', '............'], { A: '#F2B84B', B: '#3FA39A' }],
   mision: [['..KKKKKKKK..', '.KWWWWWWWWK.', 'KWWWWKKWWWWK', 'KWWWWKKWWWWK', 'KWWWWKKWWWWK', 'KWWWWKKWWWWK', 'KWWWWWWWWWWK', 'KWWWWKKWWWWK', '.KWWWWWWWWK.', '..KKKWWKKK..', '....KWK.....', '.....K......'], { W: '#F7CF4A' }],
+  cafe: [['............', '...M..M.....', '....M..M....', '...M..M.....', '.KKKKKKKK...', '.KLLLLLLKKK.', '.KLLLLLLK.K.', '.KLLLLLLKKK.', '.KLLLLLLK...', '..KLLLLK....', 'KKKKKKKKKK..', '............'], { M: '#A8744F' }],
+  cultura: [['............', '.....KK.....', '...KKWWKK...', '.KKWWWWWWKK.', 'KKKKKKKKKKKK', '.KWKWKKWKWK.', '.KWKWKKWKWK.', '.KWKWKKWKWK.', '.KWKWKKWKWK.', 'KKKKKKKKKKKK', 'KWWWWWWWWWWK', 'KKKKKKKKKKKK'], { W: '#F6E8CF' }],
+  fiesta: [['.....R..Y...', '..Y......N..', '....KK..R...', '....KYK.....', '...KYYNK..Y.', '...KNYYYK...', '..KYYNYYYK..', '..KYYYYNK...', '.KNYYYKK....', '.KYYKK......', 'KYKK........', 'KK..........'], {}],
+  compras: [['............', '....KKKK....', '...K....K...', '...K....K...', '.KKKKKKKKKK.', '.KNNNNNNNNK.', '.KNLNNNNNNK.', '.KNLNNNNNNK.', '.KNNNNNNNNK.', '.KNNNNNNNNK.', '.KKKKKKKKKK.', '............'], {}],
+  taller: [['.........KK.', '........KRRK', '.......KRRRK', '......KYYRK.', '.....KYYYK..', '....KYYYK...', '...KYYYK....', '..KYYYK.....', '.KWYYK......', '.KWWK.......', 'KKKK........', 'KK..........'], { W: '#F6E8CF' }],
+  sellos: [['.K.KK.KK.K..', 'KLKLLKLLKLK.', '.KRRRRRRRK..', 'KLRRNRNRRLK.', 'KLRNNNNNRLK.', '.KRNNNNNRK..', 'KLRRNNNRRLK.', 'KLRRRNRRRLK.', '.KRRRRRRRK..', 'KLKLLKLLKLK.', '.K.KK.KK.K..', '............'], { R: '#5B7FD0', N: '#FFF6E3' }],
+  mundo: [['....KKKK....', '..KKBGGBKK..', '.KBBGGGBBBK.', '.KBGGGGBGBK.', 'KBBGGGBBGGBK', 'KBBBGBBBGGGK', 'KBBBGGBBBGBK', 'KBBGGGGBBBBK', '.KBGGGBBBBK.', '.KBBGGBBBBK.', '..KKGBBBKK..', '....KKKK....'], { B: '#4FB8E8' }],
+  dado: [['............', '.KKKKKKKKKK.', '.KLLLLLLLLK.', '.KLKKLLKKLK.', '.KLKKLLKKLK.', '.KLLLLLLLLK.', '.KLLLLLLLLK.', '.KLKKLLKKLK.', '.KLKKLLKKLK.', '.KLLLLLLLLK.', '.KKKKKKKKKK.', '............'], {}],
+  camara: [['............', '...KKKK.....', '..KMMMMK....', 'KKKKKKKKKKKK', 'KWWWKKKWWRWK', 'KWWKBBBKWWWK', 'KWKBLBBBKWWK', 'KWKBBBBBKWWK', 'KWWKBBBKWWWK', 'KWWWKKKWWWWK', 'KKKKKKKKKKKK', '............'], { B: '#4FB8E8' }],
+  sol: [['.....KK.....', '.K...YY...K.', '..Y.KKKK.Y..', '...KYYYYK...', '..KYYLYYYK..', 'KYKYLYYYYKYK', 'KYKYYYYYYKYK', '..KYYYYYYK..', '...KYYYYK...', '..Y.KKKK.Y..', '.K...YY...K.', '.....KK.....'], {}],
+  lluvia: [['............', '....KKKK....', '..KKLLLLKK..', '.KLLLLLLLLK.', 'KLLLLLLLLLLK', 'KWWWWWWWWWWK', '.KKKKKKKKKK.', '..B...B...B.', '..B.B.B.B.B.', '....B...B...', '..B...B...B.', '............'], { B: '#4FB8E8' }],
+  nieve: [['.....KK.....', '..K.KLLK.K..', '.KLKKLLKKLK.', '..KLKLLKLK..', '.KKKLLLLKKK.', 'KLLLLLLLLLLK', 'KLLLLLLLLLLK', '.KKKLLLLKKK.', '..KLKLLKLK..', '.KLKKLLKKLK.', '..K.KLLK.K..', '.....KK.....'], { L: '#BDE6FA' }],
+  postal: [['............', 'KKKKKKKKKKKK', 'KLLLLKLLLLLK', 'KLKKLKLLKKLK', 'KLLLLKLLRRLK', 'KLKKLKLLKKLK', 'KLLLLKLLLLLK', 'KLKKLKLKKKLK', 'KLLLLKLLLLLK', 'KKKKKKKKKKKK', '............', '............'], { L: '#FFF6E3' }],
   engranaje: [['.....KK.....', '..KK.KK.KK..', '..KKKWWKKK..', '...KWWWWK...', 'KKKWWKKWWKKK', 'KKWWK..KWWKK', 'KKWWK..KWWKK', 'KKKWWKKWWKKK', '...KWWWWK...', '..KKKWWKKK..', '..KK.KK.KK..', '.....KK.....'], { W: '#C9C2D8' }],
 };
 
 const HEART = ['.KK...KK.', 'KRRK.KRRK', 'KRLRKRRRK', 'KRRRRRRRK', '.KRRRRRK.', '..KRRRK..', '...KRK...', '....K....'];
 
 export const TYPES = [
-  ['cena', 'Cena'], ['copas', 'Copas'], ['cine', 'Cine'], ['naturaleza', 'Naturaleza'],
-  ['viaje', 'Viaje'], ['musica', 'Música'], ['casa', 'En casa'], ['deporte', 'Deporte'],
+  ['cena', 'Comer'], ['cafe', 'Café'], ['copas', 'Copas'], ['cine', 'Cine'],
+  ['cultura', 'Cultura'], ['naturaleza', 'Aire libre'], ['viaje', 'Viaje'], ['musica', 'Música'],
+  ['fiesta', 'Fiesta'], ['casa', 'En casa'], ['deporte', 'Deporte'], ['compras', 'Compras'],
 ];
 export const typeName = (k) => (TYPES.find((t) => t[0] === k) || [k, k])[1];
 

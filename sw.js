@@ -1,13 +1,18 @@
 // Offline support: app files network-first (so updates arrive), fonts and the Firebase SDK cache-first,
 // map APIs and Firestore never cached here (Firestore keeps its own offline copy).
-const CACHE = 'andanzas-v2';
+const CACHE = 'andanzas-v3';
 const SHELL = [
-  './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/main.js', 'js/nav.js', 'js/ui.js', 'js/store.js', 'js/cloud.js', 'js/firebase-config.js',
-  'js/pixel/core.js', 'js/pixel/sprites.js', 'js/pixel/icons.js', 'js/pixel/scenes.js',
-  'js/map/osm.js', 'js/map/demo.js', 'js/map/render.js', 'js/map/view.js',
-  'js/screens/map.js', 'js/screens/add.js', 'js/screens/plan.js', 'js/screens/diary.js',
-  'js/screens/gang.js', 'js/screens/missions.js', 'js/screens/settings.js', 'js/screens/onboarding.js',
+  './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'fonts/cifras-400.ttf', 'fonts/cifras-700.ttf', 'icons/icon-192.png', 'icons/icon-512.png',
+  'js/album.js', 'js/clean.js', 'js/cloud.js', 'js/firebase-config.js', 'js/main.js', 'js/map/demo.js',
+  'js/map/landmark.js', 'js/map/osm.js', 'js/map/path.js', 'js/map/render.js', 'js/map/view.js', 'js/nav.js',
+  'js/pixel/core.js', 'js/pixel/icons.js', 'js/pixel/items.js', 'js/pixel/paint.js', 'js/pixel/sprites.js',
+  'js/scene/backdrops.js', 'js/scene/lazy.js', 'js/scene/props.js', 'js/scene/sky.js', 'js/scene/stage.js',
+  'js/scene/venues.js', 'js/scene/view.js', 'js/screens/add.js', 'js/screens/album.js', 'js/screens/diary.js',
+  'js/screens/gang.js', 'js/screens/house.js', 'js/screens/legal.js', 'js/screens/map.js', 'js/screens/missions.js',
+  'js/screens/onboarding.js', 'js/screens/photos.js', 'js/screens/plan.js', 'js/screens/postcard.js',
+  'js/screens/recap.js', 'js/screens/roulette.js', 'js/screens/settings.js', 'js/share.js', 'js/sound.js',
+  'js/store.js', 'js/studio/crop.js', 'js/studio/draw.js', 'js/studio/pixelate.js', 'js/studio/room.js',
+  'js/studio/studio.js', 'js/ui.js', 'js/world/land.js', 'js/world/world.js',
 ];
 
 self.addEventListener('install', (e) => {
@@ -32,5 +37,5 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(fetch(e.request).then((r) => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
     return r;
-  }).catch(() => caches.match(e.request).then((hit) => hit || caches.match('index.html'))));
+  }).catch(() => caches.match(e.request).then((hit) => hit || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
 });

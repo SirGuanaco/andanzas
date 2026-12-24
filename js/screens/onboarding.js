@@ -7,6 +7,9 @@ import { searchCities, buildCityMap } from '../map/osm.js';
 import { demoCity } from '../map/demo.js';
 import { heartURL } from '../pixel/icons.js';
 import { spriteURL, randomLook, DEFAULT_LOOKS } from '../pixel/sprites.js';
+import { SceneView } from '../scene/view.js';
+import { openLegal } from './legal.js';
+import { removeAccount } from './settings.js';
 
 function overlay(z = 30) {
   const el = h('div.screen.full', { style: { zIndex: z, background: 'var(--paper)' } });
@@ -24,10 +27,15 @@ export function loadingScreen(text = '') {
 export function welcome() {
   return new Promise((resolve) => {
     const root = overlay();
+    const cast = [{ id: 'a', look: DEFAULT_LOOKS.a }, { id: 'b', look: DEFAULT_LOOKS.b }];
+    const places = [['mirador', 'tarde'], ['restaurante', 'noche'], ['playa', 'mañana'], ['cafe', 'tarde'], ['festival', 'noche'], ['parque', 'mañana'], ['japones', 'noche'], ['nieve', 'tarde']];
+    let i = 0; const scene = () => ({ venue: places[i][0], type: 'cena', seed: 4, moment: places[i][1], weather: places[i][0] === 'nieve' ? 'nieve' : '', cast });
+    const view = new SceneView(scene()), timer = setInterval(() => { i = (i + 1) % places.length; view.update(scene()); }, 3200);
     root.append(h('div.welcome',
       h('h1.logo', null, 'Andanzas'),
-      h('div.hero', h('img.px.h', { src: heartURL(true, 5), alt: '' }), sprite(DEFAULT_LOOKS.a, 128, ''), sprite(DEFAULT_LOOKS.b, 128, '')),
-      h('div.ground', h('button.btn.primary.block', { type: 'button', onClick: () => { root.remove(); resolve(); } }, 'Empezar'))));
+      h('div.scenebox.panel.live', view.el),
+      h('div.ground', h('button.btn.primary.block', { type: 'button', onClick: () => { clearInterval(timer); view.destroy(); root.remove(); resolve(); } }, 'Empezar'),
+        h('button.smallprint', { type: 'button', onClick: openLegal }, '+14 · Privacidad'))));
   });
 }
 
@@ -41,7 +49,7 @@ export function whoAreYou() {
       let input;
       root.replaceChildren(h('div.pad.stack.who',
         h('h1', null, '¿Quién eres?'),
-        h('div.preview', h('img.px', { src: spriteURL(d.look, 8), alt: '' })),
+        h('div.preview', h('img.px', { src: spriteURL(d.look, 5, 'full'), alt: '' })),
         h('div.row',
           h('button.btn.grow', { type: 'button', onClick: () => { d.look = randomLook('persona'); render(); } }, 'Azar'),
           h('button.btn.grow', { type: 'button', onClick: () => editPerson({ draft: { ...d }, onSaved: (x) => { d.name = x.name || d.name; d.look = x.look; render(); } }) }, 'Aspecto')),
@@ -85,7 +93,7 @@ export function lobby({ known = [], canCancel = false } = {}) {
       if (c.length !== 6) { toast('Son 6 letras y números'); return; }
       if (c === me.code) { toast('Ese es tu código'); return; }
       st.busy = true; render();
-      try { st.target = await cloud.lookupCode(c); if (!st.target) toast('No existe ese código'); }
+      try { st.target = await cloud.lookupCode(c); if (!st.target) toast('No existe ese código'); else if (st.target.uid === cloud.me()) { st.target = null; toast('Ese es tu código'); } }
       catch { toast('Sin conexión'); }
       st.busy = false; render();
     };
@@ -140,6 +148,7 @@ export function lobby({ known = [], canCancel = false } = {}) {
           h('form.row', { onSubmit: find },
             h('input.input.grow.codeinput', { value: st.code, placeholder: 'Código de tu pareja', 'aria-label': 'Código de tu pareja', maxlength: 8, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', onInput: (e) => { st.code = e.target.value; } }),
             h('button.btn.yes', { type: 'submit', disabled: st.busy }, st.busy ? '…' : 'Ir')),
+          h('div.center', { style: { marginTop: 'auto' } }, h('button.smallprint', { type: 'button', onClick: openLegal }, 'Privacidad'), h('button.smallprint', { type: 'button', onClick: removeAccount }, 'Borrar cuenta')),
         ]));
     }
     render();
