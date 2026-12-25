@@ -18,7 +18,7 @@ function sum(year) {
 export function openRecap() {
   const years = [...new Set(store.memories().map((p) => (p.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
   let year = years[0] || store.today().slice(0, 4);
-  const sheet = openSheet({
+  const sheet = openSheet({ tema: 'recuerdos',
     title: store.us('Vuestro año', 'Tu año'), className: 'recap',
     render: () => {
       const s = store.get(), r = sum(year), max = Math.max(1, ...r.months), top = r.places[0], pal = r.people[0];

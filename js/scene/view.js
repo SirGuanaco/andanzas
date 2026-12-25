@@ -3,6 +3,7 @@
 import { drawStage, resolveStage, makeActors, SW, SH } from './stage.js';
 import { propDef } from './props.js';
 import { sfx } from '../sound.js';
+import { songOf } from '../audio/songs.js';
 
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -20,7 +21,7 @@ export class SceneView {
   update(o) {
     const key = JSON.stringify([o.stage || [o.venue, o.type, o.seed], o.moment, o.weather, (o.cast || []).map((c) => [c.look, !!c.ghost]), !!o.cast?.[0]?.solo]);
     this.o = o;
-    if (key !== this.key) { this.key = key; this.stage = resolveStage(o); this.actors = makeActors(this.stage, o.cast); }
+    if (key !== this.key) { this.key = key; this.stage = resolveStage(o); this.actors = makeActors(this.stage, o.cast); this.el.dataset.tema = o.tema || songOf(this.stage, o.weather); }
     this.draw();
   }
   tick() {

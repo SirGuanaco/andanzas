@@ -7,6 +7,7 @@ import { chooseCity } from './onboarding.js';
 import { openLegal } from './legal.js';
 import { canInstall, install, inviteLink, openQR, shareLink } from './share-app.js';
 import { soundPrefs, setSound, sfx } from '../sound.js';
+import { openMusic } from './music.js';
 import { cleanCopy } from '../clean.js';
 import { shareFile } from '../share.js';
 
@@ -38,7 +39,8 @@ export function openSettings() {
 
         h('section.panel', { style: { padding: '14px' } },
           h('p.label.muted', null, 'Sonido'),
-          h('div.seg', { style: { marginTop: '10px' } }, [['sfx', 'Efectos'], ['music', 'Música']].map(([k, n]) => h('button.toggle', { type: 'button', 'aria-pressed': String(soundPrefs()[k]), onClick: () => { setSound(k, !soundPrefs()[k]); if (k === 'sfx') sfx('win'); sheet.refresh(); } }, n)))),
+          h('div.seg', { style: { marginTop: '10px' } }, [['sfx', 'Efectos'], ['music', 'Música']].map(([k, n]) => { const on = soundPrefs()[k] && !soundPrefs().mute; return h('button.toggle', { type: 'button', 'aria-pressed': String(on), onClick: () => { setSound(k, !on); if (k === 'sfx') sfx('win'); sheet.refresh(); } }, n); })),
+          h('div.row', { style: { marginTop: '10px' } }, h('button.btn.small', { type: 'button', onClick: openMusic }, icon('musica'), 'Banda sonora'))),
 
         h('section.panel', { style: { padding: '14px' } },
           h('p.label.muted', null, 'Copia'),

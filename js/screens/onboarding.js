@@ -16,7 +16,7 @@ import { canInstall, install, inviteLink, shareLink, openQR, qrImage } from './s
 import { pictureOf } from './worlds.js';
 
 function overlay(z = 30) {
-  const el = h('div.screen.full', { style: { zIndex: z, background: 'var(--paper)' } });
+  const el = h('div.screen.full', { 'data-tema': 'portada', style: { zIndex: z, background: 'var(--paper)' } });
   app().append(el);
   return el;
 }

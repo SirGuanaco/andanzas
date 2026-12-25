@@ -9,6 +9,8 @@ const ICONS = {
   cine: [['............', 'KKKKKKKKKKKK', 'KWWKKWWKKWWK', 'KKKKKKKKKKKK', 'KPPPPPPPPPPK', 'KPLLLLLLLLPK', 'KPPPPPPPPPPK', 'KPLLLLLPPPPK', 'KPPPPPPPPPPK', 'KKKKKKKKKKKK', '............', '............'], {}],
   naturaleza: [['............', '.....KK.....', '....KWWK....', '...KWWWWK...', '..KMMWWMMK..', '..KMMMMMMK..', '.KMMMMMMMMK.', '.KMMMmMMMMK.', 'KMMMmmMMMMMK', 'KGGGGGGGGGGK', 'KKKKKKKKKKKK', '............'], {}],
   viaje: [['....KKKK....', '....K..K....', '.KKKKKKKKKK.', '.KBYBBBBYBK.', '.KBYBBBBYBK.', '.KBYBBBBYBK.', '.KYYYYYYYYK.', '.KBYBBBBYBK.', '.KBYBBBBYBK.', '.KKKKKKKKKK.', '..K......K..', '............'], {}],
+  sonido: [['............', '.....KK..K..', '....KNK...K.', '...KNNK.K..K', 'KKKKNNK..K.K', 'KNNNNNK..K.K', 'KNNNNNK..K.K', 'KKKKNNK..K.K', '...KNNK.K..K', '....KNK...K.', '.....KK..K..', '............'], {}],
+  mudo: [['............', '.....KK.....', '....KNK.....', '...KNNK.....', 'KKKKNNK.R..R', 'KNNNNNK..RR.', 'KNNNNNK..RR.', 'KKKKNNK.R..R', '...KNNK.....', '....KNK.....', '.....KK.....', '............'], { N: '#B4AEC0' }],
   musica: [['............', '....KKKKKKKK', '....KNNNNNNK', '....KNKKKKNK', '....KK....KK', '....KK....KK', '....KK....KK', '..KKKK..KKKK', '.KNNNK.KNNNK', '.KNNNK.KNNNK', '..KKK...KKK.', '............'], {}],
   casa: [['............', '.....KK.....', '....KRRK....', '...KRRRRK...', '..KRRRRRRK..', '.KRRRRRRRRK.', 'KKKKKKKKKKKK', '.KWWWWWWWWK.', '.KWKKWWBBWK.', '.KWKKWWBBWK.', '.KWWWWWBBWK.', '.KKKKKKKKKK.'], { W: '#F6E8CF', B: '#8A5A3C', R: '#5B7FD0' }],
   deporte: [['............', '....KKKK....', '..KKWWWWKK..', '.KWWWKKWWWK.', '.KWWKKKKWWK.', 'KWWWWKKWWWWK', 'KKWWWWWWWWKK', 'KKKWWWWWWKKK', '.KKWWWWWWKK.', '.KWWWKKWWWK.', '..KKWWWWKK..', '....KKKK....'], { W: '#FFFFFF' }],

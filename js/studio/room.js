@@ -14,6 +14,7 @@ import { pickImage } from './crop.js';
 import { placeColors } from './pixelate.js';
 import { GAME_PAL } from './draw.js';
 import { sfx } from '../sound.js';
+import { songOf } from '../audio/songs.js';
 
 const SWATCH = GAME_PAL.slice(3).concat('#3B3346');
 export function propThumb(id, colors) {
@@ -35,7 +36,7 @@ export function openRoom({ stage: s0 = null, venue = 'restaurante', seed = 1, ca
   let actors = makeActors(stage, cast);
   const o = { get moment() { return moment; }, weather: '', cast, heart: false };
   const draw = () => drawStage(ctx, stage, actors, o, t, { sel: sel, selActor });
-  const re = () => { actors = makeActors(stage, cast); draw(); };
+  const re = () => { actors = makeActors(stage, cast); cv.dataset.tema = songOf(stage); draw(); };
   const timer = setInterval(() => { if (!cv.isConnected) return; t++; draw(); }, 130);
   const snap = () => { undo.push(JSON.stringify(stage)); if (undo.length > 80) undo.shift(); dirty = true; };
   const change = (fn) => { snap(); fn(); re(); sheet.refresh(); };

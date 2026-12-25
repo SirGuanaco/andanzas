@@ -29,7 +29,7 @@ export async function objectFromPhoto(onSaved) {
 
 export function openStudio() {
   let picking = false, choosing = null, cat = 'comida';
-  const sheet = openSheet({
+  const sheet = openSheet({ tema: 'casa',
     title: 'Taller',
     render: () => {
       const rooms = store.rooms(), objs = store.objects();

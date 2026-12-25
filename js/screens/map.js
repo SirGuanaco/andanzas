@@ -6,7 +6,7 @@ import { MapView } from '../map/view.js';
 import { exploredMask, momentNow, seasonOf } from '../map/render.js';
 import { makeFrame, toTile, toLatLon, inFrame } from '../map/osm.js';
 import { thumb } from './diary.js';
-import { sfx } from '../sound.js';
+import { sfx, soundPrefs, setSound, onSound } from '../sound.js';
 
 export function createMapScreen() {
   const root = h('div.screen.mapscreen', { 'aria-label': 'Mapa' });
@@ -14,7 +14,11 @@ export function createMapScreen() {
   view.onHome = () => { if (!root.hidden) nav.openHouse(); };
   const hud = h('div.hud');
   const card = h('div.mapcard.panel', { hidden: true });
-  const zoom = h('div.mapbtns',
+  // One touch silences everything: music and effects.
+  const mute = h('button.btn', { type: 'button', onClick: () => setSound('mute', !soundPrefs().mute) });
+  const paintMute = () => { const { mute: m } = soundPrefs(); mute.replaceChildren(icon(m ? 'mudo' : 'sonido')); mute.setAttribute('aria-label', m ? 'Poner sonido' : 'Quitar sonido'); mute.title = m ? 'Poner sonido' : 'Quitar sonido'; };
+  onSound(paintMute); paintMute();
+  const zoom = h('div.mapbtns', mute,
     h('button.btn', { type: 'button', 'aria-label': 'Acercar', onClick: () => view.zoomIn() }, '+'),
     h('button.btn', { type: 'button', 'aria-label': 'Alejar', onClick: () => view.zoomOut() }, '−'),
     h('button.btn.yes', { type: 'button', 'aria-label': 'Casa', onClick: () => nav.openHouse() }, icon('casa')));
@@ -24,7 +28,8 @@ export function createMapScreen() {
   let frame = null, fogKey = '', pct = 0, cityRef = null, tripId = null;
   const cityNow = () => (tripId && store.get().cities[tripId]) || store.get().city;
   const env = (c) => ({ moment: momentNow(), season: seasonOf(c.lat), xmas: new Date().getMonth() === 11 });
-  setInterval(() => { if (cityRef && !root.hidden) view.setCity(cityRef, env(cityRef)); }, 60000);
+  const tune = () => { root.dataset.tema = momentNow() === 'noche' ? 'noche' : 'mapa'; }; tune();
+  setInterval(() => { tune(); if (cityRef && !root.hidden) view.setCity(cityRef, env(cityRef)); }, 60000);
 
   function tileOf(lat, lon) { const [x, y] = toTile(frame, lat, lon); return [Math.floor(x), Math.floor(y)]; }
 

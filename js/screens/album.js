@@ -12,7 +12,7 @@ const stamp = (x, cls = '') => h('div.stamp' + (x.got ? '.got' : '') + cls, { 'a
 export function openAlbum() {
   const list = stamps(), got = list.filter((x) => x.got);
   markSeen(got);
-  return openSheet({ title: `Sellos ${got.length}/${list.length}`, className: 'album', render: () => h('div.stamps', [...list].sort((a, b) => b.got - a.got || b.n / b.goal - a.n / a.goal).map((x) => stamp(x))) });
+  return openSheet({ tema: 'recuerdos', title: `Sellos ${got.length}/${list.length}`, className: 'album', render: () => h('div.stamps', [...list].sort((a, b) => b.got - a.got || b.n / b.goal - a.n / a.goal).map((x) => stamp(x))) });
 }
 
 let open = false;

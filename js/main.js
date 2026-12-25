@@ -15,6 +15,7 @@ import { openRoulette } from './screens/roulette.js';
 import { openRecap } from './screens/recap.js';
 import { openWorld } from './world/world.js';
 import { buildCityMap, MAP_V } from './map/osm.js';
+import { momentNow } from './map/render.js';
 import * as cloud from './cloud.js';
 import { firebaseConfig } from './firebase-config.js';
 import { welcome, whoAreYou, lobby, chooseCity, loadingScreen } from './screens/onboarding.js';
@@ -38,9 +39,10 @@ function renderTabbar() {
   tabbar = bar;
 }
 
+const mapTune = () => (momentNow() === 'noche' ? 'noche' : 'mapa');
 function renderOther() {
   if (current === 'mapa') { if (other) { other.remove(); other = null; } return; }
-  const el = h('main.screen', { 'aria-label': current }, RENDER[current]());
+  const el = h('main.screen', { 'aria-label': current, 'data-tema': current === 'diario' ? 'recuerdos' : mapTune() }, RENDER[current]());
   const top = other && other.dataset.tab === current ? other.scrollTop : 0;
   el.dataset.tab = current;
   if (other) other.replaceWith(el); else app().insertBefore(el, tabbar);

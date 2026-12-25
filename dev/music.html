@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Banda sonora: comprobación</title><pre id="o">…</pre>
+<script type="module">
+// Checks the score: bars that add up, notes that rub against their chord, loudness and joins.
+import { SONGS } from '../js/audio/songs.js';
+import { TONES, RATE } from '../js/audio/instruments.js';
+import { arrange, melody, chordsOf, record } from '../js/audio/band.js';
+const N = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
+window.score = () => { const out = [];
+  for (const [id, S] of Object.entries(SONGS)) for (const k in S.mel) {
+    const bar = S.beat || 8, m = melody(S.mel[k]), c = chordsOf(S.ch[k]); if (m.length !== c.length) out.push(`${id}.${k}: ${m.length} compases, ${c.length} acordes`);
+    m.forEach((b, i) => { const s = b.reduce((a, e) => a + e.d, 0); if (s !== bar) out.push(`${id}.${k}.${i + 1}: suma ${s}`);
+      for (const e of b) if (e.n && e.d >= 2 && c[i]) { const ch = c[i][Math.min(c[i].length - 1, Math.floor(e.t / (bar / c[i].length)))], p = e.n % 12; if (!ch.pcs.includes(p) && ch.pcs.some((q) => (p - q + 12) % 12 === 1)) out.push(`${id}.${k}.${i + 1}: ${N[p]} (${e.d}) sobre ${ch.name}`); } });
+  } return out; };
+window.measure = async (id) => { const t0 = performance.now(), A = arrange(id), b = record(id), ms = Math.round(performance.now() - t0); let pk = 0, s = 0, dc = 0; const [x, y] = b, W = 3200, win = [];
+  for (let i = 0; i < x.length; i++) { const v = x[i]; pk = Math.max(pk, Math.abs(v), Math.abs(y[i])); s += v * v; dc += v; if (i % W === W - 1) { win.push(Math.sqrt(s / W)); s = 0; } }
+  let step = 0; for (let i = 1; i < x.length; i++) step = Math.max(step, Math.abs(x[i] - x[i - 1]));
+  return { id, sec: +(x.length / 32000).toFixed(1), ms, notas: A.ev.length + A.dr.length, bajo: Math.min(...A.ev.map((e) => e.n)), alto: Math.max(...A.ev.map((e) => e.n)), pico: +pk.toFixed(2), min: +Math.min(...win).toFixed(3), max: +Math.max(...win).toFixed(3), union: +Math.abs(x[0] - x[x.length - 1]).toFixed(3), salto: +step.toFixed(2), nan: x.some(Number.isNaN) }; };
+// Loudness of each part against the melody (dB), measured above 200 Hz as a phone would play it.
+window.mix = (id) => { const rms = (p) => { const [x] = record(id, p); let y = 0, s = 0; for (let i = 0; i < x.length; i++) { y += (x[i] - y) * 0.039; const v = x[i] - y; s += v * v; } return Math.sqrt(s / x.length); }, l = rms('lead'); return id + ' ' + ['harm', 'chords', 'pad', 'bass', 'drums'].map((p) => p + ' ' + (20 * Math.log10(rms(p) / l || 1e-5)).toFixed(0)).join(' '); };
+// How far each instrument is from its note, in cents.
+window.tuning = () => Object.keys(TONES).map((k) => k + ' ' + TONES[k][0].map((n) => { const x = TONES[k][1](n), f = 440 * 2 ** ((n - 69) / 12), P = RATE / f, a = 5000, W = 6000, c = (lag) => { const i = Math.floor(lag), q = lag - i; let s = 0; for (let j = a; j < a + W; j++) s += x[j] * (x[j + i] * (1 - q) + x[j + i + 1] * q); return s; };
+  const m = Math.max(1, Math.round(500 / P)); let best = [-1e9, 0]; for (let ct = -60; ct <= 60; ct += 1) { const v = c(P * m * 2 ** (ct / 1200)); if (v > best[0]) best = [v, -ct]; } return best[1]; }).join('/')).join('\n');
+document.getElementById('o').textContent = score().join('\n') || 'Partitura correcta';
+</script>

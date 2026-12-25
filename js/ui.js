@@ -54,11 +54,11 @@ const SID = Math.random().toString(36).slice(2);
 history.replaceState({ sid: SID, sheet: 0 }, '');
 const depthOf = (st) => (st && st.sid === SID ? st.sheet || 0 : 0);
 
-export function openSheet({ title, render, foot, onClose, guard = null, className = '', top = false }) {
+export function openSheet({ title, render, foot, onClose, guard = null, className = '', top = false, tema = '' }) {
   const body = h('div.sheet-body');
   const footEl = h('div.sheet-foot');
   const titleEl = h('h2', null, title || '');
-  const el = h('section.sheet' + (className ? '.' + className : ''), { role: 'dialog', 'aria-modal': 'true', 'aria-label': title || '' },
+  const el = h('section.sheet' + (className ? '.' + className : ''), { role: 'dialog', 'aria-modal': 'true', 'aria-label': title || '', 'data-tema': tema || null },
     h('header.sheet-head',
       h('button.back', { type: 'button', 'aria-label': 'Volver', onClick: () => { sfx('back'); history.back(); } }, '←'),
       titleEl, top ? footEl : null),

@@ -104,7 +104,8 @@ js/store.js           estado de la Andanza abierta
 js/clean.js           revisa todo lo que entra desde archivos
 js/cloud.js           Firebase: cuenta, código, invitaciones, sincronización, borrado
 js/album.js           sellos
-js/sound.js           efectos y música, sintetizados
+js/sound.js           efectos, y qué música suena (la que dice `data-tema` en la pantalla de delante)
+js/audio/             instrumentos, partitura de los 15 temas y qué tema va con cada local (songs.js)
 js/pixel/             personajes, iconos, objetos, la marea de la portada y el QR
 js/scene/             motor de escenas
 js/studio/            taller: editor de locales, dibujo, fotos a píxeles
@@ -114,7 +115,7 @@ js/screens/           cada pantalla
 dev/                  servidor local, datos de ejemplo, páginas de prueba, make-font.py (tipografías) y make-logo.py (logo e iconos)
 ```
 
-**Al publicar cambios hay que subir la versión de `sw.js`** (`andanzas-v7` → `v8`…): los móviles abren la copia guardada y solo bajan archivos nuevos cuando cambia. Un archivo nuevo va además en su lista. En el ordenador ese modo está apagado; se prueba con `?sw`.
+**Al publicar cambios hay que subir la versión de `sw.js`** (`andanzas-v8` → `v9`…): los móviles abren la copia guardada y solo bajan archivos nuevos cuando cambia. Un archivo nuevo va además en su lista. En el ordenador ese modo está apagado; se prueba con `?sw`.
 
 ## Próximo
 

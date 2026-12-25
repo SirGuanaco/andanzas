@@ -482,3 +482,13 @@ input.say:focus { border-bottom-color: var(--ink); outline: none; }
 .sides { justify-content: center; padding: 10px 16px 0; }
 .sheet-body .tile .chip { background: var(--yellow); padding: 4px 6px; }
 .patgrid.wide .crop.land img { bottom: auto; top: -26px; }
+
+/* Soundtrack */
+.tunes button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 4px; border: 0; background: none; border-bottom: 2px solid var(--line); text-align: left; font: 400 22px/24px var(--px); }
+.tunes b { flex: 1; min-width: 0; font-weight: 400; }
+.tunes [aria-pressed="true"] b { color: var(--red); }
+.eq { display: flex; align-items: flex-end; gap: 2px; height: 20px; flex: none; }
+.eq i { width: 4px; height: 8px; background: var(--red); animation: eq .8s steps(3) infinite alternate; }
+.eq i:nth-child(2) { animation-duration: .5s; } .eq i:nth-child(3) { animation-duration: .65s; }
+@keyframes eq { to { height: 20px; } }
+@media (prefers-reduced-motion: reduce) { .eq i { animation: none; } }

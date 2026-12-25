@@ -22,13 +22,13 @@ export function castFor(me, other, pair) {
 // Everyone on their feet, in the open and in the middle.
 export function pictureOf(me, other, pair) {
   const s = composeStage(pair ? 'mirador' : 'parque', { seed: 4, n: 2 });
-  return { stage: { ...s, props: s.props.filter((p) => p.id !== 'banco'), spots: pair ? [{ x: 77, y: 114 }, { x: 99, y: 114 }] : [{ x: 88, y: 114 }] }, moment: pair ? 'tarde' : 'mañana', cast: castFor(me, other, pair) };
+  return { tema: 'portada', stage: { ...s, props: s.props.filter((p) => p.id !== 'banco'), spots: pair ? [{ x: 77, y: 114 }, { x: 99, y: 114 }] : [{ x: 88, y: 114 }] }, moment: pair ? 'tarde' : 'mañana', cast: castFor(me, other, pair) };
 }
 
 // Resolves with the id of the world to open, or null if you go back.
 export function chooseWorld({ canCancel = false } = {}) {
   return new Promise((resolve) => {
-    const root = h('div.screen.full', { style: { zIndex: 55, background: 'var(--paper)' } });
+    const root = h('div.screen.full', { 'data-tema': 'portada', style: { zIndex: 55, background: 'var(--paper)' } });
     app().append(root);
     const me = cloud.myProfile(), current = store.get().aid;
     const st = { list: nav.andanzas(), incoming: [], outgoing: [], busy: false };

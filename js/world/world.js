@@ -84,7 +84,7 @@ export function openWorld(placeId = null) {
     card.replaceChildren(h('div.in', h('h3', null, t.name), h('div.bar', { style: { margin: '12px 0 6px' } }, h('i'))));
     try { const c = await buildCityMap(t.name, t.lat, t.lon, () => {}); const id = store.saveCityMap(c); sfx('win'); go(id); } catch { toast('No se pudo dibujar'); pick(pins.find((p) => p.t === t)); }
   }
-  const sheet = openSheet({ title: 'Mundo', className: 'world', render: () => [box, h('div.mapbtns', h('button.btn', { type: 'button', 'aria-label': 'Acercar', onClick: () => zoom(1) }, '+'), h('button.btn', { type: 'button', 'aria-label': 'Alejar', onClick: () => zoom(-1) }, '−')), h('div.worldstats', h('span.chip', null, `${list.length} ${list.length === 1 ? 'ciudad' : 'ciudades'}`)), card] });
+  const sheet = openSheet({ tema: 'viaje', title: 'Mundo', className: 'world', render: () => [box, h('div.mapbtns', h('button.btn', { type: 'button', 'aria-label': 'Acercar', onClick: () => zoom(1) }, '+'), h('button.btn', { type: 'button', 'aria-label': 'Alejar', onClick: () => zoom(-1) }, '−')), h('div.worldstats', h('span.chip', null, `${list.length} ${list.length === 1 ? 'ciudad' : 'ciudades'}`)), card] });
   const timer = setInterval(() => { if (cv.isConnected && !document.hidden) { f++; draw(); } }, 200), ro = new ResizeObserver(resize); ro.observe(box);
   sheet.onClose = () => { clearInterval(timer); ro.disconnect(); };
   if (placeId) setTimeout(() => pick(pins.find((p) => p.t.plans.some((q) => q.placeId === placeId)) || null), 60);
