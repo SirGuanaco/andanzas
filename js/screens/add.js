@@ -38,7 +38,7 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
   const guess = () => { if (!place || place.venue) { if (place?.venue && !d.room) { d.venue = place.venue; d.type = VENUES[d.venue].type; } return; } const v = guessVenue(place); if (v && VENUES[v]) { d.venue = v; d.type = VENUES[v].type; } };
   const seed = () => place?.seed || seedOf(place?.name || 'x');
   const ownStage = () => (d.room && store.get().stuff[d.room]?.stage) || (place?.stage && (!place.venue || place.venue === venueOr(d.venue, d.type)) ? place.stage : null) || atHome();
-  const atHome = () => { const s = store.get(); return d.type === 'casa' && venueOr(d.venue, d.type) === 'salon' && s.house && s.home && place && Math.abs(place.lat - s.home.lat) < 0.001 && Math.abs(place.lon - s.home.lon) < 0.001 ? s.house : null; };
+  const atHome = () => { const s = store.get(); return d.type === 'casa' && venueOr(d.venue, d.type) === 'salon' && s.house && s.home && place && Math.abs(place.lat - s.home.lat) < 0.001 && Math.abs(place.lon - s.home.lon) < 0.001 ? store.houseStage() : null; };
   const scene = () => ({ stage: ownStage() || undefined, venue: venueOr(d.venue, d.type || 'naturaleza'), type: d.type || 'naturaleza', seed: seed(), moment: d.moment, weather: d.weather || '', cast: store.castOf(d.people) });
 
   const sheet = openSheet({

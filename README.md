@@ -114,7 +114,7 @@ js/screens/           cada pantalla
 dev/                  servidor local, datos de ejemplo, páginas de prueba, make-font.py (tipografías) y make-logo.py (logo e iconos)
 ```
 
-**Al publicar cambios hay que subir la versión de `sw.js`** (`andanzas-v6` → `v7`…): los móviles abren la copia guardada y solo bajan archivos nuevos cuando cambia. Un archivo nuevo va además en su lista. En el ordenador ese modo está apagado; se prueba con `?sw`.
+**Al publicar cambios hay que subir la versión de `sw.js`** (`andanzas-v7` → `v8`…): los móviles abren la copia guardada y solo bajan archivos nuevos cuando cambia. Un archivo nuevo va además en su lista. En el ordenador ese modo está apagado; se prueba con `?sw`.
 
 ## Próximo
 

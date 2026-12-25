@@ -40,6 +40,13 @@ const castle = (lit, snow) => cached(`ocastle${lit}${snow}`, 112, 66, (g) => { c
 function crowdRow(g, y, seed) { const r = rng(seed); for (let x = -3; x < SW; x += 9) { const s = ['#EBC0A0', '#D9A47C', '#8A5536', '#F6CFB4'][Math.floor(r() * 4)], hair = ['#3A2620', '#2B2233', '#A0463C', '#E0A95E', '#6B4A3A'][Math.floor(r() * 5)], c = ['#E05A4F', '#F7CF4A', '#4FB8E8', '#FFFFFF', '#F27BA0', '#4FA37A'][Math.floor(r() * 6)], u = Math.floor(r() * 2); g.r(x, y + 7 - u, 9, 7, INK).r(x + 1, y + 8 - u, 7, 6, c).r(x + 1, y - u, 7, 8, INK).r(x + 2, y + 1 - u, 5, 6, s).r(x + 2, y + 1 - u, 5, 2, hair).p(x + 3, y + 4 - u, INK).p(x + 5, y + 4 - u, INK); } }
 
 export const OUTS = {
+  jardin: ['Jardín', (g, o) => {
+    T.woods(g, 0, SW, 40, { c: [L(o), L(o, '#5FA85A')], rows: 2 }); T.grass(g, 0, 38, SW, SH - 38, G(o));
+    for (const x of [-4, 128]) put(g, T.hedge(52, L(o, '#4E9A55')), x, 45);
+    shadow(g, 44, 61, 88); put(g, T.house({ w: 84, h: 60, wall: '#F6E8CF', roof: snowy(o) ? '#E6EEF8' : '#E07A5F', lit: night(o) ? 1 : 0, k: 0, home: 1 }), 46, 2);
+    T.path(g, [[50, 62, 16, 26], [50, 78, 60, 16], [94, 84, 16, 44]], P(o), P(o, C.pathd));
+    flowerbed(g, o, 4, 6, 72, 66, 126, 73); flowerbed(g, o, 11, 7, 6, 66, 40, 92); flowerbed(g, o, 23, 8, 122, 72, 168, 112); T.tall(g, 2, 112, 3, 2, L(o, '#5FA85A'));
+  }],
   calle: ['Calle', (g, o) => {
     g.r(0, 0, SW, 56, '#5A4A66'); T.roofs(g, 0, SW, -8, 14, (o.seed || 3) + 40, night(o), 0, snowy(o)); street(g, o, 55, o.seed || 3);
     pave(g, o, 0, 55, SW, 48); shadow(g, 0, 55, SW, 4);

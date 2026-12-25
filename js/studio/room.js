@@ -26,7 +26,7 @@ const wallURL = (stage) => toURL('bd' + JSON.stringify([stage.wall, stage.floor,
 const backdrop = (stage, cls = '') => h('span.crop' + cls, h('img.px', { src: wallURL(stage), alt: '', loading: 'lazy' }));
 
 // opts: stage | venue+seed, cast, moment, title, onSave(stage), lock(id) → text when it can't be used yet
-export function openRoom({ stage: s0 = null, venue = 'restaurante', seed = 1, cast = store.castOf(), moment = 'tarde', title = 'Decorar', lock = () => null, templates = true, onSave, foot2 = null }) {
+export function openRoom({ stage: s0 = null, venue = 'restaurante', seed = 1, cast = store.castOf(), moment = 'tarde', title = 'Decorar', lock = () => null, templates = true, side = '', onSave, foot2 = null }) {
   const n = Math.max(2, cast.length);
   let stage = JSON.parse(JSON.stringify(s0 || composeStage(venue, { seed, n }))), t = 0, sel = null, selActor = null, dirty = false;
   let tab = 'cosas', cat = 'mesas', type = VENUES[stage.venue]?.type || 'cena', closed = false;
@@ -130,11 +130,12 @@ export function openRoom({ stage: s0 = null, venue = 'restaurante', seed = 1, ca
       cur ? [swatches(cur.c[0], (c) => setCol(key, 0, c)), swatches(cur.c[1], (c) => setCol(key, 1, c)),
         key === 'wall' ? h('div', h('button.toggle', { type: 'button', style: { marginTop: '10px' }, 'aria-pressed': String(!!cur.z), onClick: () => change(() => { stage.wall = cur.z ? { p: cur.p, c: cur.c } : { ...cur, z: '#B57B4E' }; }) }, 'Zócalo'), cur.z ? swatches(cur.z, (c) => change(() => { stage.wall = { ...cur, z: c }; })) : null) : null] : null];
   }
-  const outs = () => h('div.patgrid.wide', Object.entries(OUTS).map(([k, [name]]) => h('button', { type: 'button', 'aria-label': name, title: name, 'aria-pressed': String(stage.out === k), onClick: () => change(() => { stage.out = k; }) }, backdrop({ out: k }))));
+  const outs = () => h('div.patgrid.wide', Object.entries(OUTS).map(([k, [name]]) => h('button', { type: 'button', 'aria-label': name, title: name, 'aria-pressed': String(stage.out === k), onClick: () => change(() => { stage.out = k; }) }, backdrop({ out: k }, '.land'))));
   const models = () => [h('div.filters', TYPES.map(([k, t2]) => h('button.toggle', { type: 'button', 'aria-pressed': String(type === k), onClick: () => { type = k; sheet.refresh(); } }, icon(k), t2))),
     h('div.patgrid.wide', venuesOf(type).map((v) => h('button', { type: 'button', 'aria-label': v.name, title: v.name, 'aria-pressed': String(stage.venue === v.id), onClick: () => { change(() => { stage = composeStage(v.id, { seed: stage.venue === v.id ? stage.seed + 1 : stage.seed, n }); sel = null; selActor = null; }); sfx('pop'); } }, lazyScene({ venue: v.id, seed: stage.seed, moment: 'tarde', cast: [] }), h('span', null, v.name))))];
 
-  const TABS = [['cosas', 'Cosas'], ['pared', 'Pared'], ['suelo', 'Suelo'], ['fuera', 'Exterior'], ...(templates ? [['modelos', 'Modelos']] : [])];
+  // side: 'in' (only a room) or 'out' (only a landscape), so that one never turns into the other.
+  const TABS = [['cosas', 'Cosas'], ...(side === 'out' ? [] : [['pared', 'Pared'], ['suelo', 'Suelo']]), ...(side === 'in' ? [] : [['fuera', side ? 'Paisaje' : 'Exterior']]), ...(templates ? [['modelos', 'Modelos']] : [])];
   const sheet = openSheet({
     title, className: 'room',
     render: () => [
@@ -142,7 +143,7 @@ export function openRoom({ stage: s0 = null, venue = 'restaurante', seed = 1, ca
       h('div.toolbar.main',
         h('button.toggle', { type: 'button', 'aria-label': 'Deshacer', title: 'Deshacer', disabled: !undo.length, onClick: () => { stage = JSON.parse(undo.pop()); sel = null; selActor = null; re(); sheet.refresh(); } }, icon('deshacer')),
         templates ? h('button.toggle', { type: 'button', 'aria-label': 'Azar', title: 'Azar', onClick: () => { change(() => { stage = composeStage(stage.venue, { seed: 1 + Math.floor(Math.random() * 9000), n }); sel = null; }); sfx('spin'); } }, icon('dado')) : null,
-        h('button.toggle', { type: 'button', 'aria-label': 'Colores de una foto', title: 'Colores de una foto', onClick: fromPhoto }, icon('camara')),
+        side === 'out' ? null : h('button.toggle', { type: 'button', 'aria-label': 'Colores de una foto', title: 'Colores de una foto', onClick: fromPhoto }, icon('camara')),
         h('span.grow'),
         MOMENTS.map(([k]) => h('button.toggle', { type: 'button', 'aria-label': k, title: k, 'aria-pressed': String(moment === k), onClick: () => { moment = k; draw(); sheet.refresh(); } }, icon({ mañana: 'sol', tarde: 'tarde', noche: 'noche' }[k])))),
       foot2 && h('div.roomname', foot2()),

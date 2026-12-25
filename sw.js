@@ -1,7 +1,7 @@
 // Offline support. The whole app is kept on the phone and served from there, so it opens at once and without
 // a connection. RAISE THE VERSION ON EVERY PUBLISH: that is what makes phones fetch the new files.
 // Map APIs and Firestore are never kept here (Firestore has its own offline copy).
-const CACHE = 'andanzas-v6';
+const CACHE = 'andanzas-v7';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'fonts/andanza-400.ttf', 'fonts/andanza-700.ttf',
   'fonts/cartel-700.ttf', 'fonts/etiqueta-400.ttf', 'icons/a.png', 'icons/fab.png', 'icons/icon-192.png',

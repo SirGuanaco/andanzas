@@ -113,7 +113,7 @@ export const house = (o) => cached('thouse' + JSON.stringify(o), o.w, o.h, (g) =
   g.r(1, rh - 1, w - 2, 1, dr).r(1, rh, w - 2, 1, INK);
   const y1 = rh + 5; if (!low) for (let x = 6, i = 0; x < w - 14; x += 14, i++) { win(x, y1, 9, 9); if ((i + k) % 3 === 0) g.r(x - 1, y1 + 8, 11, 3, INK).r(x, y1 + 8, 9, 2, '#4E9A55').p(x + 1, y1 + 8, '#F27BA0').p(x + 4, y1 + 8, '#F7CF4A').p(x + 7, y1 + 8, '#F27BA0'); }
   const gy = h - 22, dx = k % 2 ? w - 18 : 5; g.k(dx, h - 19, 13, 19, '#9A6A46').r(dx + 1, h - 18, 11, 1, '#C08E60').r(dx + 3, h - 15, 7, 5, gl).r(dx + 3, h - 7, 7, 4, '#7A4A30').r(dx + 9, h - 9, 2, 1, C.gold);
-  const sx = k % 2 ? 5 : 20, sw = w - 26; if (sw > 10) { g.k(sx, gy + 6, sw, 12, gl).r(sx + 2, gy + 8, 4, 1, '#FFFFFF').r(sx + 2, gy + 14, sw - 4, 3, lt(roof, 1.1)); if (o.aw) { g.r(sx - 2, gy, sw + 4, 8, INK); for (let x = 0; x < sw + 2; x += 4) g.r(sx - 1 + x, gy + 1, Math.min(4, sw + 2 - x), 6, (x / 4) % 2 ? '#FFF6E3' : o.aw).r(sx + x, gy + 6, 2, 1, INK); } }
+  const sx = k % 2 ? 5 : 20, sw = w - 26; if (o.home) for (let x = sx + 6; x < sx + sw - 9; x += 20) win(x, gy + 3, 12, 11); else if (sw > 10) { g.k(sx, gy + 6, sw, 12, gl).r(sx + 2, gy + 8, 4, 1, '#FFFFFF').r(sx + 2, gy + 14, sw - 4, 3, lt(roof, 1.1)); if (o.aw) { g.r(sx - 2, gy, sw + 4, 8, INK); for (let x = 0; x < sw + 2; x += 4) g.r(sx - 1 + x, gy + 1, Math.min(4, sw + 2 - x), 6, (x / 4) % 2 ? '#FFF6E3' : o.aw).r(sx + x, gy + 6, 2, 1, INK); } }
 });
 // Roofs of a town seen from above.
 export function roofs(g, x0, x1, y0, y1, seed, lit, far = 0, snow = false) {

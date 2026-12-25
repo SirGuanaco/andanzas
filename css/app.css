@@ -479,3 +479,6 @@ input.say:focus { border-bottom-color: var(--ink); outline: none; }
 /* Inside a page, sections and labels have no frame of their own. */
 .sheet-body .chip { border: 0; border-image: none; background: none; padding: 4px 8px 4px 0; }
 .sheet-body section.panel { border: 0; border-image: none; background: none; box-shadow: none; padding: 6px 0 !important; }
+.sides { justify-content: center; padding: 10px 16px 0; }
+.sheet-body .tile .chip { background: var(--yellow); padding: 4px 6px; }
+.patgrid.wide .crop.land img { bottom: auto; top: -26px; }

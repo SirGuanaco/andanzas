@@ -78,6 +78,6 @@ export function cleanCopy(d0) {
     people: vals(d.people, 400).filter((p) => p.rel !== 'pareja').map((p) => ({ id: p.id, name: str(p.name, 24), rel: pick(p.rel, ['amigos', 'familia', 'mascotas', 'otros'], 'otros'), look: cleanLook(p.look), createdAt: num(p.createdAt, 0, 9e12, Date.now()) })),
     stuff: vals(d.stuff, 400).map(cleanStuff).filter(Boolean),
     photos: vals(d.photos, 4000).map((x) => { const p = cleanPixels(x, 160); return p && okId(x.planId) ? { id: x.id, planId: x.planId, createdAt: num(x.createdAt, 0, 9e12, Date.now()), ...p } : null; }).filter(Boolean),
-    house: d.house ? cleanStage(d.house) : null,
+    house: d.house ? { ...cleanStage(d.house), ...(d.house.yard ? { yard: cleanStage(d.house.yard) } : {}) } : null,
   };
 }

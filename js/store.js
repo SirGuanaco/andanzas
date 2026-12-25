@@ -75,7 +75,10 @@ export function setCity(city, home = null) {
 // Same place, better drawing: the house stays where it is.
 export function redrawCity(city) { state.city = city; sink?.meta({ city }); emit(); }
 export function setHome(lat, lon) { state.home = { lat, lon }; sink?.meta({ home: state.home }); emit(); }
-export function setHouse(stage) { state.house = stage; sink?.meta({ house: stage }); emit(); }
+// The house is one record: the room, and inside it (yard) what is outside. Each is changed on its own.
+function putHouse(house) { state.house = house; sink?.meta({ house }); emit(); }
+export const setHouse = (stage) => putHouse({ ...stage, yard: yardStage() });
+export const setYard = (stage) => putHouse({ ...houseStage(), yard: stage });
 
 // ---------------------------------------------------------------- copies
 export const exportData = () => JSON.stringify({ app: 'andanzas', v: 2, couple: couplePeople().map((p) => ({ id: p.id, name: p.name })), since: state.couple?.since || '', people: Object.values(gangMap), places: Object.values(state.places), plans: Object.values(state.plans), stuff: Object.values(state.stuff), photos: Object.values(state.photos), house: state.house, home: state.home });
@@ -227,11 +230,17 @@ export function castOf(people = []) {
 export function sceneOf(p) {
   const pl = state.places[p.placeId], room = p.room && state.stuff[p.room];
   const atHome = p.type === 'casa' && (!p.venue || p.venue === 'salon') && state.house && pl && state.home && Math.abs(pl.lat - state.home.lat) < 0.001 && Math.abs(pl.lon - state.home.lon) < 0.001;
-  const own = room?.stage || (pl?.stage && (!p.venue || !pl.venue || p.venue === pl.venue) ? pl.stage : null) || (atHome ? state.house : null);
+  const own = room?.stage || (pl?.stage && (!p.venue || !pl.venue || p.venue === pl.venue) ? pl.stage : null) || (atHome ? houseStage() : null);
   return { stage: own || undefined, venue: p.venue || pl?.venue, type: p.type, seed: pl?.seed || seedOf(pl ? pl.name : p.title || 'x'), moment: p.moment, weather: p.weather || '', cast: castOf(p.people) };
 }
 // The house as it is now: your own, or a cosy default.
-export const houseStage = () => state.house || composeStage('salon', { seed: 3, n: 2 });
+export function houseStage() {
+  const base = composeStage('salon', { seed: 3, n: 2 }); if (!state.house) return base;
+  const { yard, ...s } = state.house;
+  // Older versions put the landscape over the room and lost its walls: the furniture goes back indoors.
+  return s.out || !s.wall || !s.floor ? { ...s, out: null, wall: s.wall || base.wall, floor: s.floor || base.floor } : s;
+}
+export const yardStage = () => state.house?.yard || { v: 1, venue: 'salon', seed: 3, out: state.house?.out || 'jardin', wall: null, floor: null, props: [] };
 export const pets = () => gang().filter((p) => isPet(p.look));
 
 // One year ago today (± same day), for the "hace un año" surprise.

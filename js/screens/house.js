@@ -12,22 +12,22 @@ import { stamps, lockOf } from '../album.js';
 import { sfx } from '../sound.js';
 
 const cast = () => store.castOf(store.pets().slice(0, 3).map((p) => p.id));
-const scene = () => ({ stage: store.houseStage(), venue: 'salon', moment: momentNow(), weather: '', cast: cast() });
+const scene = (out) => ({ stage: out ? store.yardStage() : store.houseStage(), venue: 'salon', moment: momentNow(), weather: '', cast: cast() });
 
-export function decorate() {
+export function decorate(out = false) {
   const list = stamps();
-  return openRoom({ stage: store.houseStage(), cast: cast(), moment: momentNow(), title: store.us('Vuestra casa', 'Tu casa'), templates: false, lock: (id) => lockOf(id, list), onSave: (stage) => { store.setHouse(stage); toast('¡Qué bien queda!'); } });
+  return openRoom({ stage: out ? store.yardStage() : store.houseStage(), side: out ? 'out' : 'in', cast: cast(), moment: momentNow(), title: out ? 'Fuera' : 'Dentro', templates: false, lock: (id) => lockOf(id, list), onSave: (stage) => { (out ? store.setYard : store.setHouse)(stage); toast('¡Qué bien queda!'); } });
 }
 
 export function openHouse() {
-  const view = new SceneView(scene());
+  let out = false; const view = new SceneView(scene(out));
   const sheet = openSheet({
     title: store.us('Vuestra casa', 'Tu casa'), className: 'house',
     render: () => {
-      view.update(scene());
+      view.update(scene(out));
       const st = stamps(), got = st.filter((x) => x.got).length, tile = (ic, name, go, extra) => h('button.tile.panel', { type: 'button', onClick: go }, h('span.art', pic(artURL(ic), ...artSize(ic))), h('b', null, name), extra ? h('span.chip', null, extra) : null);
-      return [h('div.scenebox', view.el), h('div.tiles',
-        tile('casa', 'Decorar', decorate),
+      return [h('div.scenebox', view.el), h('div.seg.sides', [['Dentro', false], ['Fuera', true]].map(([name, v]) => h('button.toggle', { type: 'button', 'aria-pressed': String(out === v), onClick: () => { out = v; sheet.refresh(); } }, name))), h('div.tiles',
+        tile('casa', 'Decorar', () => decorate(out)),
         tile('taller', 'Taller', openStudio),
         tile('sellos', 'Sellos', () => nav.openAlbum(), `${got}/${st.length}`),
         tile('mundo', 'Mundo', () => nav.openWorld()),
