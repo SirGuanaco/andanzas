@@ -81,7 +81,7 @@ export function openDraw({ item = null, from = null, onSaved = null } = {}) {
       h('div.seg', { style: { marginTop: '12px' } }, SIZES.map((k) => h('button.toggle', { type: 'button', 'aria-pressed': String(n === k), onClick: () => resize(k) }, `${k}×${k}`))),
       item ? h('button.btn.small.danger', { type: 'button', style: { marginTop: '22px' }, onClick: async () => { if (await confirmDialog({ title: '¿Borrar este objeto?', text: '', yes: 'Borrar', danger: true })) { store.deleteStuff(item.id); dirty = false; sheet.close(); } } }, 'Borrar') : null,
     ],
-    foot: () => h('button.btn.yes', { type: 'button', disabled: !g.some(Boolean), onClick: () => {
+    top: true, foot: () => h('button.btn.small.yes', { type: 'button', disabled: !g.some(Boolean), onClick: () => {
       const o = pack(); if (!o) return;
       const id = store.saveStuff({ ...(item ? { id: item.id } : {}), kind: 'object', name: name.trim() || 'Objeto', layer, ...o });
       sfx('save'); toast('Guardado'); sheet.close(); onSaved && setTimeout(() => onSaved(id), 230);

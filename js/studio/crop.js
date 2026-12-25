@@ -62,7 +62,7 @@ export function frameImage(src, { title = 'Foto', sizes, object = false, okLabel
         h('div.seg', { style: { justifyContent: 'center', marginTop: '12px' } }, sizes.map(([n], i) => h('button.toggle', { type: 'button', 'aria-pressed': String(i === si), onClick: () => { si = i; draw(); sheet.refresh(); } }, n))),
         object ? h('label.field', { style: { marginTop: '16px' } }, h('span.label', null, 'Quitar fondo'), h('input.range', { type: 'range', min: 0, max: 90, value: cut, onInput: (e) => { cut = +e.target.value; draw(); } })) : null,
       ],
-      foot: () => h('button.btn.yes', { type: 'button', onClick: () => { render(); done = true; sfx('shutter'); sheet.close(); setTimeout(() => resolve(result), 230); } }, okLabel),
+      top: true, foot: () => h('button.btn.small.yes', { type: 'button', onClick: () => { render(); done = true; sfx('shutter'); sheet.close(); setTimeout(() => resolve(result), 230); } }, okLabel),
       onClose: () => { if (!done) resolve(null); },
     });
     render();

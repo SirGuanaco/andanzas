@@ -42,17 +42,20 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
   const scene = () => ({ stage: ownStage() || undefined, venue: venueOr(d.venue, d.type || 'naturaleza'), type: d.type || 'naturaleza', seed: seed(), moment: d.moment, weather: d.weather || '', cast: store.castOf(d.people) });
 
   const sheet = openSheet({
-    title: editing ? 'Editar plan' : mission ? 'Nueva misión' : 'Apuntar un plan',
+    top: true,
+    // Going back goes back one question; only the first one closes.
+    guard: async () => { if (!step) return true; step--; sheet.refresh(); sheet.body.scrollTop = 0; return false; },
+    title: editing ? 'Editar' : mission ? 'Nueva misión' : 'Nuevo plan',
     render: () => [
       h('div.progress', { 'aria-label': `Paso ${step + 1} de 4`, style: { marginBottom: '14px' } }, [0, 1, 2, 3].map((i) => h('i' + (i <= step ? '.on' : '')))),
       h('h2', { style: { marginBottom: '14px' } }, STEPS[step][future() ? 1 : 0]),
       [stepWhere, stepWhen, stepWho, stepWhat][step](),
     ],
     foot: () => [
-      step > 0 ? h('button.btn', { type: 'button', onClick: () => { step--; sheet.refresh(); } }, 'Atrás') : null,
       step < 3
-        ? h('button.btn.yes', { type: 'button', disabled: !canNext(), onClick: () => { step++; sheet.refresh(); sheet.body.scrollTop = 0; } }, 'Siguiente')
-        : h('button.btn.primary', { type: 'button', disabled: !canNext(), onClick: save }, 'Guardar'),
+        ? h('button.btn.small' + (editing ? '' : '.yes'), { type: 'button', disabled: !canNext(), onClick: () => { step++; sheet.refresh(); sheet.body.scrollTop = 0; } }, 'Siguiente')
+        : null,
+      step === 3 || editing ? h('button.btn.small.yes', { type: 'button', disabled: !canNext(), onClick: save }, 'Guardar') : null,
     ],
     onClose: () => { view?.destroy(); strip?.destroy(); },
   });
@@ -102,7 +105,7 @@ export function openAddPlan({ plan = null, placeId = null, people = null, missio
         s0.home ? h('button.btn', { type: 'button', onClick: () => choose({ name: 'Casa', address: '', lat: s0.home.lat, lon: s0.home.lon, town: '', country: '', type: 'home' }) }, icon('casa'), 'En casa') : null),
       known.length ? h('div',
         h('p.label.muted', { style: { margin: '18px 0 8px' } }, 'Tus sitios'),
-        h('div.seg', known.slice(0, 14).map((p) => h('button.toggle', { type: 'button', 'aria-pressed': String(place?.id === p.id), onClick: () => { place = { ...p }; if (!venue) guess(); sheet.refresh(); } }, p.name)))) : null,
+        h('div.places', known.slice(0, 14).map((p) => h('button', { type: 'button', 'aria-pressed': String(place?.id === p.id), onClick: () => { place = { ...p }; if (!venue) guess(); sheet.refresh(); } }, icon(VENUES[p.venue]?.type || 'mapa'), h('span', null, p.name))))) : null,
     );
   }
 

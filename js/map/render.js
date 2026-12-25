@@ -2,7 +2,7 @@
 // night. Plus the fog-of-war layer.
 import { INK, canvas, rect, px, disc, hash } from '../pixel/core.js';
 import { pen, cached, lt, dk, mix } from '../pixel/paint.js';
-import { T, decode } from './osm.js';
+import { T, CITY, STREET, civic } from './osm.js';
 
 export const TS = 16;
 const C = {
@@ -13,7 +13,9 @@ const C = {
 export const ROOFS = ['#E07A5F', '#C9604F', '#5B7FD0', '#4FA38C', '#E9A050', '#8E6CC8', '#B98A66', '#6E89A8'];
 export const WALLS = ['#F6E8CF', '#F3D3B4', '#E3EBD8', '#F2C9C0', '#DDE4F0', '#EFE0A8'];
 export const COLORS = C;
-const isPaved = (c) => c === T.ROAD || c === T.PATH || c === T.PLAZA || c === T.BRIDGE;
+export const SLAB = '#DDD5DC';
+const SLABD = '#C9BFCC';
+const isPaved = (c) => c === T.ROAD || c === T.PATH || c === T.PLAZA || c === T.BRIDGE || c === STREET;
 
 export function seasonOf(lat, month = new Date().getMonth()) { const m = lat < 0 ? (month + 6) % 12 : month; return m <= 1 || m === 11 ? 'invierno' : m <= 4 ? 'primavera' : m <= 7 ? 'verano' : 'otono'; }
 export function momentNow(d = new Date()) { const k = d.getHours(); return k >= 7 && k < 17 ? 'mañana' : k >= 17 && k < 20 ? 'tarde' : 'noche'; }
@@ -52,16 +54,18 @@ export function lots(g, W, H) {
 }
 function building(ctx, b, lit, street) {
   const g = pen(ctx), X = b.x * TS, Y = b.y * TS, w = b.w * TS, h = b.h * TS, roof = ROOFS[Math.floor(b.k * 97) % ROOFS.length], wall = WALLS[Math.floor(b.k * 53) % WALLS.length];
-  const fh = b.h > 1 ? 15 : 9, rh = h - fh, flat = b.k > 0.62 && b.h > 1, d = dk(roof, 0.8), l = lt(roof, 1.25);
+  const fh = b.h > 1 ? 15 + (b.floors > 1 ? (b.h - 1) * 8 : 0) : 9, rh = h - fh, flat = b.k > 0.62 && b.h > 1, d = dk(roof, 0.8), l = lt(roof, 1.25);
   g.r(X, Y, w, h, INK);
   if (flat) { g.r(X + 1, Y + 1, w - 2, rh, '#CFC6D6').r(X + 3, Y + 3, w - 6, rh - 4, '#B9B0C4').r(X + 3, Y + 3, w - 6, 1, '#A59CB4'); if (b.k > 0.8) g.r(X + 5, Y + 5, Math.min(12, w - 12), rh - 9, '#6BB05A').r(X + 6, Y + 6, 3, 2, '#8CCB6E').r(X + 11, Y + 7, 2, 2, '#F27BA0'); else g.r(X + w - 13, Y + 5, 7, 6, INK).r(X + w - 12, Y + 6, 5, 4, '#8E8AA0').r(X + 6, Y + 6, 5, 3, '#8E8AA0'); } else {
     g.r(X + 1, Y + 1, w - 2, rh, roof).r(X + 1, Y + 1, w - 2, 2, l); for (let y = 5; y < rh; y += 4) { g.r(X + 1, Y + y, w - 2, 1, d); for (let x = (y % 8 === 5 ? 3 : 7); x < w - 1; x += 8) g.r(X + x, Y + y - 3, 1, 3, d); }
     if (b.w > 2 && b.k < 0.4) g.r(X + w - 11, Y, 6, 7, INK).r(X + w - 10, Y + 1, 4, 5, '#C98670').r(X + w - 10, Y + 1, 4, 1, '#F0D2BC'); if (b.k > 0.3 && b.k < 0.5 && b.w > 1) g.r(X + 6, Y + 6, 7, 6, INK).r(X + 7, Y + 7, 5, 4, '#9AD3F0').p(X + 8, Y + 8, '#FFFFFF');
   }
   g.r(X + 1, Y + rh + 1, w - 2, fh - 2, wall).r(X + 1, Y + rh + 1, w - 2, 1, dk(wall, 0.84)).r(X, Y + rh, w, 1, INK);
+  // In the middle of town the houses are blocks of flats: a row of windows for each floor.
+  for (let y = Y + rh + 3; y < Y + h - 16; y += 8) for (let i = 0; i < b.w * 2; i++) { const x = X + i * 8 + 2; g.r(x, y, 4, 5, dk(wall, 0.6)).r(x + 1, y, 2, 4, '#8CC7E8'); b.wins.push([x + 1, y, 2, 4]); }
   const door = Math.floor(b.k * 31) % b.w, shop = b.h > 1 && street && b.k * 7 % 1 < 0.5, aw = ['#E05A4F', '#3FA39A', '#F2B63C', '#5B7FD0'][Math.floor(b.k * 41) % 4];
   for (let i = 0; i < b.w; i++) {
-    const x = X + i * TS, y = Y + rh;
+    const x = X + i * TS, y = fh < 12 ? Y + rh : Y + h - 15;
     if (fh < 12) { if (i === door) g.r(x + 5, y + 3, 6, 5, INK).r(x + 6, y + 4, 4, 4, '#8A5A3C'); else { g.r(x + 5, y + 3, 6, 4, dk(wall, 0.6)).r(x + 6, y + 4, 4, 2, '#8CC7E8'); b.wins.push([x + 6, y + 4, 4, 2]); } continue; }
     if (i === door) { g.r(x + 4, y + 5, 8, 9, INK).r(x + 5, y + 6, 6, 8, '#8A5A3C').r(x + 5, y + 6, 6, 1, '#B57B4E').p(x + 9, y + 10, C.gold); } else if (shop) { g.r(x + 2, y + 7, 12, 7, INK).r(x + 3, y + 8, 10, 5, '#A9DCF2').r(x + 4, y + 9, 3, 1, '#FFFFFF'); b.wins.push([x + 3, y + 8, 10, 5]); for (let k = 0; k < 14; k += 2) g.r(x + 1 + k, y + 4, 2, 4, (k / 2) % 2 ? '#FFF6E3' : aw); g.r(x + 1, y + 3, 14, 1, INK); } else for (const wx of [2, 9]) { g.r(x + wx, y + 4, 5, 6, dk(wall, 0.6)).r(x + wx + 1, y + 5, 3, 4, '#8CC7E8').p(x + wx + 1, y + 5, '#FFFFFF'); b.wins.push([x + wx + 1, y + 5, 3, 4]); }
   }
@@ -70,7 +74,7 @@ function building(ctx, b, lit, street) {
 
 // opts: { moment, season, xmas }
 export function renderTerrain(city, { moment = 'mañana', season = 'verano', xmas = false } = {}) {
-  const W = city.w, H = city.h, g = decode(city.grid), night = moment === 'noche';
+  const W = city.w, H = city.h, { g, town } = civic(city), night = moment === 'noche';
   const [cv, ctx] = canvas(W * TS, H * TS);
   const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? T.GRASS : g[y * W + x]);
   const trees = [], lamps = [], leaf = LEAVES[season], grassTint = season === 'otono' ? '#E2C46E' : season === 'invierno' ? '#B9C9A8' : null, tint = (c) => (grassTint ? mix(c, grassTint, 0.28) : c);
@@ -121,11 +125,24 @@ export function renderTerrain(city, { moment = 'mañana', season = 'verano', xma
         break;
       }
       case T.BUILDING: break;
+      case STREET: {
+        rect(ctx, x, y, TS, TS, '#BDB7C8'); if (h < 0.4) px(ctx, x + Math.floor(hash(tx, ty, 1) * 16), y + Math.floor(hash(tx, ty, 2) * 16), C.roadd);
+        const N = isPaved(n(0, -1)), S = isPaved(n(0, 1)), Wt = isPaved(n(-1, 0)), E = isPaved(n(1, 0));
+        if (!N) { rect(ctx, x, y, TS, 2, SLAB); rect(ctx, x, y + 2, TS, 1, C.roadd); } if (!S) { rect(ctx, x, y + 14, TS, 2, SLAB); rect(ctx, x, y + 13, TS, 1, C.roadd); }
+        if (!Wt) { rect(ctx, x, y, 2, TS, SLAB); rect(ctx, x + 2, y, 1, TS, C.roadd); } if (!E) { rect(ctx, x + 14, y, 2, TS, SLAB); rect(ctx, x + 13, y, 1, TS, C.roadd); }
+        if (hash(tx, ty, 31) < 0.06 && (!Wt || !E)) lamps.push([x + (Wt ? 12 : 1), y - 6]);
+        break;
+      }
+      case CITY: {
+        rect(ctx, x, y, TS, TS, SLAB); rect(ctx, x, y + 7, TS, 1, SLABD); rect(ctx, x, y + 15, TS, 1, SLABD); rect(ctx, x + 7, y, 1, 7, SLABD); rect(ctx, x + 15, y + 8, 1, 7, SLABD);
+        if (h < 0.16) { rect(ctx, x + 3, y + 9, 10, 6, C.roadd); rect(ctx, x + 4, y + 10, 8, 4, '#A9835F'); trees.push([x, y - 1, 'round', leaf[Math.floor(h * 60) % 3]]); }
+        break;
+      }
       default: ground(ctx, x, y, tx, ty, G.grass); if (h < 0.03) trees.push([x, y - 2, 'round', leaf[0]]);
     }
   }
   const bs = lots(g, W, H);
-  for (const b of bs) { let street = false; for (let i = 0; i < b.w; i++) if (isPaved(at(b.x + i, b.y + b.h))) street = true; building(ctx, b, night, street); }
+  for (const b of bs) { let street = false; for (let i = 0; i < b.w; i++) if (isPaved(at(b.x + i, b.y + b.h))) street = true; b.floors = town[b.y * W + b.x] > 0.62 ? b.h : 1; building(ctx, b, night, street); }
   for (const [x, y, k] of spots) { const c = ['#E05A4F', '#5B7FD0', '#F7CF4A'][Math.floor(k * 1000) % 3]; disc(ctx, x + 8, y + 7, 7, INK); disc(ctx, x + 8, y + 7, 6, c); rect(ctx, x + 7, y + 1, 2, 12, '#FFF6E3'); rect(ctx, x + 2, y + 6, 12, 2, '#FFF6E3'); }
   trees.sort((a, b) => a[1] - b[1]);
   for (const [x, y, k, c] of trees) { ctx.fillStyle = 'rgba(42,31,45,.18)'; ctx.fillRect(x + 1, y + 13, 14, 3); ctx.drawImage(tree(k, c), x - 2, y - 8); }

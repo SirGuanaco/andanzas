@@ -329,6 +329,25 @@ export function rasterize(f, elements) {
 export const encode = (arr) => String.fromCharCode(...arr.map((v) => 48 + v));
 export function decode(s) { const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) - 48; return a; }
 
+// What the map leaves blank is grass only out of town. Where streets and houses are close together it is
+// pavement, and the paths there are streets. Worked out when drawing, so saved maps change too.
+export const CITY = 13, STREET = 14;
+export function civic(city) {
+  const W = city.w, H = city.h, g = decode(city.grid), R = 4, sum = new Float32Array((W + 1) * (H + 1)), town = new Float32Array(W * H);
+  const weight = (c) => (c === T.BUILDING || c === T.PLAZA || c === T.ROAD ? 1 : c === T.PATH ? 0.8 : 0);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) sum[(y + 1) * (W + 1) + x + 1] = weight(g[y * W + x]) + sum[y * (W + 1) + x + 1] + sum[(y + 1) * (W + 1) + x] - sum[y * (W + 1) + x];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1), y0 = Math.max(0, y - R), y1 = Math.min(H, y + R + 1);
+    town[y * W + x] = (sum[y1 * (W + 1) + x1] - sum[y0 * (W + 1) + x1] - sum[y1 * (W + 1) + x0] + sum[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+  }
+  const out = g.slice();
+  for (let i = 0; i < g.length; i++) {
+    if (g[i] === T.GRASS && town[i] > 0.36) out[i] = CITY;
+    else if (g[i] === T.PATH && town[i] > 0.4) out[i] = STREET;
+  }
+  return { g: out, town };
+}
+
 export async function buildCityMap(name, lat, lon, onProgress) {
   const frame = makeFrame(lat, lon);
   const elements = await fetchOverpass(frame, onProgress);

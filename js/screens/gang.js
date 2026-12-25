@@ -89,7 +89,7 @@ function openCouple() {
       h('label.field', { style: { marginTop: '18px' } }, h('span.label', null, 'Juntos desde'),
         h('input.input', { type: 'date', value: d.since, max: store.today(), onChange: (e) => { d.since = e.target.value; } })),
     ],
-    foot: () => h('button.btn.yes', { type: 'button', onClick: () => {
+    top: true, foot: () => h('button.btn.small.yes', { type: 'button', onClick: () => {
       couple.forEach((p, i) => { const n = d.names[i].trim(); const cur = store.get().people[p.id]; if (n && n !== cur.name) store.savePerson({ ...cur, name: n }); });
       if (d.since !== (store.get().couple.since || '')) store.setSince(d.since);
       sheet.close(); toast('Guardado');
@@ -115,7 +115,7 @@ export function editPerson({ id = null, onSaved = null, draft = null } = {}) {
   const room = new Dressing(d.look);
 
   const sheet = openSheet({
-    title: draft ? 'Tu aspecto' : prev ? prev.name : 'Nuevo personaje', className: 'editor',
+    title: draft ? 'Tu aspecto' : prev ? prev.name : 'Personaje', className: 'editor',
     render: () => {
       const L = (d.look = normLook(d.look)), person = !isPet(L);
       const TABS = { pelo: 'Cabeza', cara: 'Cara', ropa: 'Ropa', extra: 'Extras' };
@@ -151,7 +151,7 @@ export function editPerson({ id = null, onSaved = null, draft = null } = {}) {
         } }, 'Borrar personaje') : null,
       ];
     },
-    foot: () => h('button.btn.yes', { type: 'button', disabled: !draft && !d.name.trim(), onClick: () => {
+    top: true, foot: () => h('button.btn.small.yes', { type: 'button', disabled: !draft && !d.name.trim(), onClick: () => {
       if (draft) { sheet.close(); onSaved && onSaved({ name: d.name, look: d.look }); return; }
       const newId = store.savePerson({ ...(id ? { id } : {}), name: d.name.trim(), rel: isCouple ? 'pareja' : d.rel, look: d.look });
       sheet.close();

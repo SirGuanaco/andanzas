@@ -145,11 +145,12 @@ export function openRoom({ stage: s0 = null, venue = 'restaurante', seed = 1, ca
         h('button.toggle', { type: 'button', 'aria-label': 'Colores de una foto', title: 'Colores de una foto', onClick: fromPhoto }, icon('camara')),
         h('span.grow'),
         MOMENTS.map(([k]) => h('button.toggle', { type: 'button', 'aria-label': k, title: k, 'aria-pressed': String(moment === k), onClick: () => { moment = k; draw(); sheet.refresh(); } }, icon({ mañana: 'sol', tarde: 'tarde', noche: 'noche' }[k])))),
+      foot2 && h('div.roomname', foot2()),
       tools(),
       h('div.tabs', { role: 'tablist' }, TABS.map(([k, t2]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), onClick: () => { tab = k; sheet.refresh(); } }, t2))),
       h('div.drawer', { cosas: things, pared: () => walls('wall'), suelo: () => walls('floor'), fuera: outs, modelos: models }[tab]()),
     ],
-    foot: () => [foot2 && foot2(() => cleanStage(stage)), h('button.btn.yes', { type: 'button', onClick: () => { dirty = false; const s = cleanStage(stage); sfx('save'); sheet.close(); setTimeout(() => onSave && onSave(s), 230); } }, 'Guardar')],
+    top: true, foot: () => [h('button.btn.small.yes', { type: 'button', onClick: () => { dirty = false; const s = cleanStage(stage); sfx('save'); sheet.close(); setTimeout(() => onSave && onSave(s), 230); } }, 'Guardar')],
     guard: async () => !dirty || (await confirmDialog({ title: '¿Salir sin guardar?', text: '', yes: 'Salir', danger: true })),
     onClose: () => { closed = true; clearInterval(timer); },
   });

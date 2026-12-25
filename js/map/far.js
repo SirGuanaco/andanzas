@@ -2,14 +2,14 @@
 // so its pixels are as big as everybody else's.
 import { canvas, rect, px, hash, INK } from '../pixel/core.js';
 import { pen, lt, dk, mix } from '../pixel/paint.js';
-import { T, decode } from './osm.js';
-import { lots, LEAVES, ROOFS, WALLS, COLORS as C } from './render.js';
+import { T, CITY, STREET, civic } from './osm.js';
+import { lots, LEAVES, ROOFS, WALLS, COLORS as C, SLAB } from './render.js';
 
 export function renderFar(city, { moment = 'mañana', season = 'verano' } = {}, ts = 8) {
-  const W = city.w, H = city.h, g = decode(city.grid), night = moment === 'noche', [cv, ctx] = canvas(W * ts, H * ts), p = pen(ctx);
+  const W = city.w, H = city.h, { g } = civic(city), night = moment === 'noche', [cv, ctx] = canvas(W * ts, H * ts), p = pen(ctx);
   const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? T.GRASS : g[y * W + x]);
   const tone = season === 'otono' ? '#E2C46E' : season === 'invierno' ? '#B9C9A8' : null, tint = (c) => (tone ? mix(c, tone, 0.28) : c), leaf = LEAVES[season];
-  const BASE = { [T.PARK]: tint(C.park), [T.FOREST]: tint(C.forest), [T.MEADOW]: tint(C.meadow), [T.WATER]: C.water, [T.SAND]: C.sand, [T.ROAD]: ts > 2 ? C.road : '#CFC8DA', [T.PATH]: C.walk, [T.PLAZA]: C.stone, [T.PITCH]: C.pitch, [T.BRIDGE]: C.plank, [T.BUILDING]: '#D9C2A8' }, grass = tint(C.grass), trees = [];
+  const BASE = { [T.PARK]: tint(C.park), [T.FOREST]: tint(C.forest), [T.MEADOW]: tint(C.meadow), [T.WATER]: C.water, [T.SAND]: C.sand, [T.ROAD]: ts > 2 ? C.road : '#CFC8DA', [T.PATH]: C.walk, [CITY]: SLAB, [STREET]: '#BDB7C8', [T.PLAZA]: C.stone, [T.PITCH]: C.pitch, [T.BRIDGE]: C.plank, [T.BUILDING]: '#D9C2A8' }, grass = tint(C.grass), trees = [];
   for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
     const c = g[ty * W + tx], x = tx * ts, y = ty * ts, h = hash(tx, ty), n = (a, b) => at(tx + a, ty + b);
     let base = BASE[c] || grass;
@@ -23,11 +23,12 @@ export function renderFar(city, { moment = 'mañana', season = 'verano' } = {}, 
       if (land(0, -1)) { rect(ctx, x, y, ts, 1, '#3E6E96'); if (ts > 4) rect(ctx, x, y + 1, ts, 1, C.foam); } if (land(0, 1)) rect(ctx, x, y + ts - 1, ts, 1, C.foam); if (land(-1, 0)) rect(ctx, x, y, 1, ts, C.foam); if (land(1, 0)) rect(ctx, x + ts - 1, y, 1, ts, C.foam);
       continue;
     }
-    if (c === T.ROAD) { const paved = (q) => q === T.ROAD || q === T.PATH || q === T.PLAZA || q === T.BRIDGE; if (ts > 4) { if (!paved(n(0, -1))) rect(ctx, x, y, ts, 1, C.walk); if (!paved(n(0, 1))) rect(ctx, x, y + 7, ts, 1, C.walk); if (!paved(n(-1, 0))) rect(ctx, x, y, 1, ts, C.walk); if (!paved(n(1, 0))) rect(ctx, x + 7, y, 1, ts, C.walk); } continue; }
+    if (c === T.ROAD) { const paved = (q) => q === T.ROAD || q === T.PATH || q === T.PLAZA || q === T.BRIDGE || q === STREET; if (ts > 4) { if (!paved(n(0, -1))) rect(ctx, x, y, ts, 1, C.walk); if (!paved(n(0, 1))) rect(ctx, x, y + 7, ts, 1, C.walk); if (!paved(n(-1, 0))) rect(ctx, x, y, 1, ts, C.walk); if (!paved(n(1, 0))) rect(ctx, x + 7, y, 1, ts, C.walk); } continue; }
     if (c === T.PLAZA) { if ((tx + ty) % 2) rect(ctx, x, y, ts, ts, C.stoned); continue; }
     if (c === T.PITCH) { if (n(0, -1) !== c) rect(ctx, x, y, ts, 1, '#FFFFFF'); if (n(0, 1) !== c) rect(ctx, x, y + ts - 1, ts, 1, '#FFFFFF'); if (n(-1, 0) !== c) rect(ctx, x, y, 1, ts, '#FFFFFF'); if (n(1, 0) !== c) rect(ctx, x + ts - 1, y, 1, ts, '#FFFFFF'); continue; }
     if (c === T.BRIDGE) { for (let k = 1; k < ts; k += 3) rect(ctx, x + k, y, 1, ts, C.plankd); continue; }
-    if (c === T.PATH || c === T.BUILDING) continue;
+    if (c === CITY && h < 0.1) trees.push([x, y, leaf[Math.floor(h * 60) % 3]]);
+    if (c === T.PATH || c === T.BUILDING || c === CITY || c === STREET) continue;
     if (h > 0.9) rect(ctx, x + 1 + Math.floor(h * 97) % 3, y + 2, 2, 1, dk(base, 0.85));
     const dense = c === T.FOREST ? 0.62 : c === T.PARK ? 0.3 : c === T.MEADOW || c === T.SAND ? 0 : 0.03;
     if (h < dense) trees.push([x, y, leaf[Math.floor(h * 60) % 3]]);

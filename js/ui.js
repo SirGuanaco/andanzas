@@ -54,15 +54,15 @@ const SID = Math.random().toString(36).slice(2);
 history.replaceState({ sid: SID, sheet: 0 }, '');
 const depthOf = (st) => (st && st.sid === SID ? st.sheet || 0 : 0);
 
-export function openSheet({ title, render, foot, onClose, guard = null, className = '' }) {
+export function openSheet({ title, render, foot, onClose, guard = null, className = '', top = false }) {
   const body = h('div.sheet-body');
   const footEl = h('div.sheet-foot');
   const titleEl = h('h2', null, title || '');
   const el = h('section.sheet' + (className ? '.' + className : ''), { role: 'dialog', 'aria-modal': 'true', 'aria-label': title || '' },
     h('header.sheet-head',
       h('button.back', { type: 'button', 'aria-label': 'Volver', onClick: () => { sfx('back'); history.back(); } }, '←'),
-      titleEl),
-    body, footEl);
+      titleEl, top ? footEl : null),
+    body, top ? null : footEl);
   const s = {
     el, body, footEl,
     setTitle(t) { titleEl.textContent = t; el.setAttribute('aria-label', t); },
@@ -91,6 +91,7 @@ export function openSheet({ title, render, foot, onClose, guard = null, classNam
 
 export function closeAllSheets() {
   const n = stack.length;
+  stack.forEach((s) => { s.guard = null; });
   if (n) history.go(-n);
 }
 
