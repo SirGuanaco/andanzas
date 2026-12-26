@@ -8,7 +8,6 @@ import { seasonOf } from '../map/render.js';
 import { drawIcon } from '../pixel/icons.js';
 import { rect, INK } from '../pixel/core.js';
 import { trails } from '../map/spots.js';
-import { decode } from '../map/tiles.js';
 import { sfx } from '../sound.js';
 
 const env = () => ({ moment: 'mañana', season: seasonOf(store.get().city?.lat ?? 40), xmas: false });
@@ -52,7 +51,7 @@ export function openWorld() {
     render: () => {
       const s = store.get(), w = s.world, used = new Set(Object.values(s.plans).map((p) => p.placeId)), spots = Object.values(s.places).filter((p) => used.has(p.id) && !store.isHome(p)).map(store.spotOf).filter(Boolean);
       return h('div.stack',
-        h('div.worldpic', worldPicture({ ...w, paint: store.painted(), trails: w.trails ? trails(decode(w.grid), w.w, w.h, [w.home.x, w.home.y], spots) : null }, spots)),
+        h('div.worldpic', worldPicture({ ...w, paint: store.painted(), trails: w.trails ? trails({ ...w, paint: store.painted() }, [w.home.x, w.home.y], spots) : null }, spots)),
         h('input.input', { value: name, placeholder: 'Nombre', 'aria-label': 'Nombre del mundo', maxlength: 24, onInput: (e) => { name = e.target.value; }, onChange: () => { if (name.trim() && name.trim() !== w.name) { store.renameWorld(name.trim()); sheet.setTitle(name.trim()); } } }),
         h('div.places',
           row('pincel', 'Pintar', () => nav.openPaint()),

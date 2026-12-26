@@ -3,9 +3,9 @@
 import { DEFAULT_LOOKS, isPet } from './pixel/sprites.js';
 import { setCustomResolver } from './scene/props.js';
 import { seedOf, composeStage, VENUES } from './scene/venues.js';
-import { decode, GW, GH } from './map/tiles.js';
+import { GW, GH } from './map/tiles.js';
 import { buildWorld } from './map/build.js';
-import { findSpot } from './map/spots.js';
+import { findSpot, landOf } from './map/spots.js';
 import { KINDS } from './plans/catalog.js';
 import { plain, learn } from './plans/match.js';
 
@@ -135,10 +135,10 @@ export function settle() {
   const first = {}; for (const p of Object.values(state.plans)) { const t = p.date || '9'; if (!first[p.placeId] || t < first[p.placeId]) first[p.placeId] = t; }
   const list = Object.values(state.places).filter((p) => first[p.id] && !isHome(p)), todo = list.filter((p) => !Number.isFinite(p.wx));
   if (!todo.length) return false;
-  const g = decode(w.grid), things = new Set(Object.keys(w.things)), taken = list.filter((p) => Number.isFinite(p.wx)).map((p) => [p.wx, p.wy]);
+  const land = landOf({ ...w, paint: painted() }), taken = list.filter((p) => Number.isFinite(p.wx)).map((p) => [p.wx, p.wy]);
   todo.sort((a, b) => (first[a.id] + a.id < first[b.id] + b.id ? -1 : 1));
   for (const p of todo) {
-    const [x, y] = findSpot(g, w.w, w.h, KINDS[p.kind]?.venue || p.venue, p.id, [w.home.x, w.home.y], taken, things);
+    const [x, y] = findSpot(land, KINDS[p.kind]?.venue || p.venue, p.id, [w.home.x, w.home.y], taken);
     taken.push([x, y]); p.wx = x; p.wy = y; sink?.patch('places', p.id, { wx: x, wy: y });
   }
   emit(); return true;

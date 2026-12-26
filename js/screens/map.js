@@ -6,7 +6,6 @@ import { MapView } from '../map/view.js';
 import { momentNow, seasonOf } from '../map/render.js';
 import { landmark, homeMark } from '../map/landmark.js';
 import { trails } from '../map/spots.js';
-import { decode } from '../map/tiles.js';
 import { KINDS, kindForVenue } from '../plans/catalog.js';
 import { thumb } from './diary.js';
 import { sfx, soundPrefs, setSound, onSound } from '../sound.js';
@@ -55,7 +54,7 @@ export function createMapScreen() {
     const home = { tx: w.home.x, ty: w.home.y, looks: couple }, out = places.filter((p) => !p.home).map((p) => [p.tx, p.ty]);
     // Drawn again only when the land, the brush or the trails change.
     const k = w.trails + out.map(String).sort().join(';');
-    if (worldRef !== w || paintRef !== store.painted() || k !== key) { worldRef = w; paintRef = store.painted(); key = k; drawn = { ...w, spots: out, paint: paintRef, trails: w.trails ? trails(decode(w.grid), w.w, w.h, [w.home.x, w.home.y], out) : null }; view.setCity(drawn, env()); }
+    if (worldRef !== w || paintRef !== store.painted() || k !== key) { worldRef = w; paintRef = store.painted(); key = k; drawn = { ...w, spots: out, paint: paintRef, trails: w.trails ? trails({ ...w, paint: paintRef }, [w.home.x, w.home.y], out) : null }; view.setCity(drawn, env()); }
     view.setData({ places, missions, home, walkers: [...couple, ...store.pets().slice(0, 2).map((p) => p.look)], pair: couple.length > 1 });
     renderHud();
     if (!card.hidden && card.dataset.id) {

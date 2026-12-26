@@ -103,11 +103,12 @@ export function drawPaint(ctx, paint, ts, x0 = 0, y0 = 0, x1 = 1e9, y1 = 1e9) {
   for (const key in paint) { const [tx, ty] = key.split('_').map(Number), s = paint[key]; if (!s || tx < x0 || ty < y0 || tx > x1 || ty > y1) continue; for (let b = 0; b < ts; b++) for (let a = 0; a < ts; a++) { const c = s[(b * k + (k >> 1)) * TS + a * k + (k >> 1)]; if (c && c !== '.') px(ctx, tx * ts + a, ty * ts + b, GAME_PAL[PX_CHARS.indexOf(c)] || INK); } }
 }
 
-// Ground kept free of trees: under and around your house, the places and the things.
+// Ground without trees: around your house, and only what a place or a thing stands on. Nothing is lost:
+// move it, and the trees are there again.
 export function clearings(world) {
   const s = new Set(), W = world.w, add = (x, y, rx, up, down) => { for (let b = y - up; b <= y + down; b++) for (let a = Math.max(0, x - rx); a <= Math.min(W - 1, x + rx); a++) s.add(b * W + a); };
   if (world.home) add(world.home.x, world.home.y, 2, 3, 1);
-  for (const [x, y] of world.spots || []) add(x, y, 2, 3, 1);
+  for (const [x, y] of world.spots || []) add(x, y, 1, 1, 1);
   for (const k in world.things || {}) { const p = world.things[k] && propCanvas(world.things[k], null, { moment: 'mañana' }); if (!p) continue; const [x, y] = k.split('_').map(Number); add(x, y, Math.ceil((p.width - 14) / 32), Math.min(2, Math.floor(p.height / 24)), p.height > 20 ? 1 : 0); }
   return s;
 }

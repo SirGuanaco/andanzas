@@ -33,18 +33,18 @@ export function openPaint() {
 
   // Your places, seen but not touched.
   const spots = nav.map.placesNow().map((p) => ({ ...p, looks: [], nc: 0 }));
-  world.trails = nav.map.trailsNow(); world.spots = spots.filter((p) => !p.home).map((p) => [p.tx, p.ty]);
+  world.trails = new Set(nav.map.trailsNow() || []); world.spots = spots.filter((p) => !p.home).map((p) => [p.tx, p.ty]);
 
   const snap = () => { undo.push({ g: g.slice(), things: { ...world.things }, paint: { ...world.paint } }); if (undo.length > 40) undo.shift(); dirty = true; };
   const box = (x0, y0, x1, y1) => { if (!stroke.box) stroke.box = [x0, y0, x1, y1]; else { const b = stroke.box; stroke.box = [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)]; } };
   function terrain(tx, ty) {
     if (tool === 'cubo') {
       if (tx < 0 || ty < 0 || tx >= W || ty >= H) return; const o = g[ty * W + tx]; if (o === brush) return; const st = [[tx, ty]];
-      while (st.length) { const [x, y] = st.pop(); if (x < 0 || y < 0 || x >= W || y >= H || g[y * W + x] !== o) continue; g[y * W + x] = brush; st.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]); }
+      while (st.length) { const [x, y] = st.pop(); if (x < 0 || y < 0 || x >= W || y >= H || g[y * W + x] !== o) continue; g[y * W + x] = brush; world.trails.delete(y * W + x); st.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]); }
       box(0, 0, W - 1, H - 1); sfx('place'); return;
     }
     const r = (size - 1) / 2; let any = false;
-    for (let y = ty - r; y <= ty + r; y++) for (let x = tx - r; x <= tx + r; x++) { if (x < 0 || y < 0 || x >= W || y >= H || (size > 3 && Math.abs(x - tx) === r && Math.abs(y - ty) === r)) continue; const i = y * W + x; if (g[i] !== brush) { g[i] = brush; ghosts.add(i); any = true; } }
+    for (let y = ty - r; y <= ty + r; y++) for (let x = tx - r; x <= tx + r; x++) { if (x < 0 || y < 0 || x >= W || y >= H || (size > 3 && Math.abs(x - tx) === r && Math.abs(y - ty) === r)) continue; const i = y * W + x; if (world.trails.delete(i) || g[i] !== brush) { g[i] = brush; ghosts.add(i); any = true; } }
     if (any) box(Math.max(0, tx - r), Math.max(0, ty - r), Math.min(W - 1, tx + r), Math.min(H - 1, ty + r));
   }
   function put(tx, ty, first) {

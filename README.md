@@ -37,7 +37,7 @@ El modo de ejemplo solo existe en `localhost`.
 
 | Pantalla | Qué hace |
 | --- | --- |
-| Mapa | Vuestro mundo inventado, con día, noche, estaciones y luces en diciembre. Tocáis y la pareja camina, con las mascotas detrás. Cada plan tiene su edificio y su letrero, y los caminos salen solos. Cada sitio se puede mover. |
+| Mapa | Vuestro mundo inventado, con día, noche, estaciones y luces en diciembre. Tocáis y la pareja camina, con las mascotas detrás. Cada plan tiene su edificio y su letrero, y los caminos salen solos. Empieza casi vacío, y los recuerdos nunca tapan ni quitan lo que ya había: buscan hueco libre y los caminos lo rodean. Cada sitio se puede mover. |
 | + Apuntar | Qué, cuándo, quién vino y los detalles. Al escribir, la app busca entre 248 planes («clase de ceram…» → Cerámica) y monta la escena; se puede cambiar con el dado o decorar a mano. Si no hay ninguno que encaje, vale el nombre que escribáis. |
 | Pintar | El pincel del mapa: terreno (agua, bosque, nieve, ciudad…), cosas (árboles, bancos y las del Taller) y píxeles sueltos, con deshacer. |
 | Recuerdo | La escena animada, corazones y frase de cada uno, fotos pixeladas, postal para compartir. |
@@ -116,7 +116,7 @@ js/screens/           cada pantalla
 dev/                  servidor local, datos de ejemplo, páginas de prueba, make-font.py (tipografías) y make-logo.py (logo e iconos)
 ```
 
-**Al publicar cambios hay que subir la versión de `sw.js`** (`andanzas-v10` → `v11`…): los móviles abren la copia guardada y solo bajan archivos nuevos cuando cambia. Un archivo nuevo va además en su lista. En el ordenador ese modo está apagado; se prueba con `?sw`.
+**Al publicar cambios hay que subir la versión de `sw.js`** (`andanzas-v11` → `v12`…): los móviles abren la copia guardada y solo bajan archivos nuevos cuando cambia. Un archivo nuevo va además en su lista. En el ordenador ese modo está apagado; se prueba con `?sw`.
 
 ## Próximo
 
