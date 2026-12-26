@@ -4,7 +4,8 @@ import { INK, canvas, rect, px, disc, hash } from '../pixel/core.js';
 import { pen, cached, lt, dk, mix } from '../pixel/paint.js';
 import { T, decode } from './tiles.js';
 import { GAME_PAL } from '../pixel/palette.js';
-import { PX_CHARS } from '../scene/props.js';
+import { PX_CHARS, propCanvas } from '../scene/props.js';
+import { LIGHT, lit } from './light.js';
 
 export const TS = 16;
 const C = {
@@ -102,6 +103,40 @@ export function drawPaint(ctx, paint, ts, x0 = 0, y0 = 0, x1 = 1e9, y1 = 1e9) {
   for (const key in paint) { const [tx, ty] = key.split('_').map(Number), s = paint[key]; if (!s || tx < x0 || ty < y0 || tx > x1 || ty > y1) continue; for (let b = 0; b < ts; b++) for (let a = 0; a < ts; a++) { const c = s[(b * k + (k >> 1)) * TS + a * k + (k >> 1)]; if (c && c !== '.') px(ctx, tx * ts + a, ty * ts + b, GAME_PAL[PX_CHARS.indexOf(c)] || INK); } }
 }
 
+// Ground kept free of trees: under and around your house, the places and the things.
+export function clearings(world) {
+  const s = new Set(), W = world.w, add = (x, y, rx, up, down) => { for (let b = y - up; b <= y + down; b++) for (let a = Math.max(0, x - rx); a <= Math.min(W - 1, x + rx); a++) s.add(b * W + a); };
+  if (world.home) add(world.home.x, world.home.y, 2, 3, 1);
+  for (const [x, y] of world.spots || []) add(x, y, 2, 3, 1);
+  for (const k in world.things || {}) { const p = world.things[k] && propCanvas(world.things[k], null, { moment: 'mañana' }); if (!p) continue; const [x, y] = k.split('_').map(Number); add(x, y, Math.ceil((p.width - 14) / 32), Math.min(2, Math.floor(p.height / 24)), p.height > 20 ? 1 : 0); }
+  return s;
+}
+// What grows on a tile, or null: a tree, a peak, a cactus, a parasol. The one place that decides it, so
+// what is drawn and what cannot be walked through are always the same.
+export function grown(g, W, H, tx, ty, season, clear) {
+  const i = ty * W + tx, c = g[i], h = hash(tx, ty), x = tx * TS, y = ty * TS; if (clear?.has(i)) return null;
+  const leaf = LEAVES[season] || LEAVES.verano, tr = (x, y, k, col) => ({ t: 'tree', x, y, k, c: col }), n = (a, b) => g[Math.max(0, Math.min(H - 1, ty + b)) * W + Math.max(0, Math.min(W - 1, tx + a))];
+  switch (c) {
+    case T.PARK: return h < 0.34 ? tr(x, y, 'round', leaf[Math.floor(h * 60) % 3]) : null;
+    case T.FOREST: return h < 0.78 ? tr(x + Math.floor(hash(tx, ty, 5) * 5) - 2, y + Math.floor(hash(tx, ty, 6) * 4) - 2, h < 0.4 ? 'pine' : 'round', h < 0.4 ? '#2F7A4E' : leaf[Math.floor(h * 60) % 3]) : null;
+    case T.SNOW: return h < 0.16 ? tr(x, y - 2, 'pine', '#5E9A84') : h > 0.93 && n(0, -1) === T.SNOW ? { t: 'peak', x, y, h: 1, snow: true } : null;
+    case T.CITY: return h < 0.16 ? tr(x, y - 1, 'round', leaf[Math.floor(h * 60) % 3]) : null;
+    case T.GRASS: return h < 0.02 ? tr(x, y - 2, 'round', leaf[0]) : null;
+    // Peaks stand on every other tile of the range, never on its edge.
+    case T.ROCK: return (tx + ty) % 2 === 0 && [n(1, 0), n(-1, 0), n(0, -1)].every((q) => q === T.ROCK || q === T.SNOW) ? { t: 'peak', x, y, h, snow: n(0, -1) === T.SNOW } : null;
+    case T.DUNE: return h < 0.05 ? { t: 'cactus', x, y } : null;
+    case T.SAND: return h < 0.05 && season !== 'invierno' ? { t: 'sun', x, y, h } : null;
+    default: return null;
+  }
+}
+const peaksDrawn = new Map();
+// A tree or a peak once more, over someone who stands behind it.
+export function drawGrown(ctx, o, { moment, xmas } = {}) {
+  if (o.t === 'tree') { ctx.drawImage(lit(tree(o.k, o.c), moment), o.x - 2, o.y - 8); if (xmas) bulbs(ctx, o); }
+  else if (o.t === 'peak') { const k = `${o.h}${o.snow}`; let cv = peaksDrawn.get(k); if (!cv) { const [c, x] = canvas(48, 48); peak(x, 16, 28, o.h, o.snow); peaksDrawn.set(k, (cv = c)); } ctx.drawImage(lit(cv, moment), o.x - 16, o.y - 28); }
+}
+function bulbs(ctx, o) { if (hash(o.x, o.y, 51) < 0.45) for (const [bx, by, c] of BULBS) px(ctx, o.x - 2 + bx, o.y - 8 + by, c); }
+
 // opts: { moment, season, xmas }. `world`: { w, h, grid, trails?, paint? }. With `into` and `area`
 // (tiles x0, y0, x1, y1) only that part is drawn again, for the editor.
 export function renderTerrain(world, { moment = 'mañana', season = 'verano', xmas = false } = {}, into = null, area = null) {
@@ -109,16 +144,17 @@ export function renderTerrain(world, { moment = 'mañana', season = 'verano', xm
   const [cv, ctx] = into ? [into, into.getContext('2d')] : canvas(W * TS, H * TS), [ax, ay, bx, by] = area ? [Math.max(0, area[0] - 2), Math.max(0, area[1] - 2), Math.min(W - 1, area[2] + 2), Math.min(H - 1, area[3] + 3)] : [0, 0, W - 1, H - 1];
   if (area) { ctx.save(); ctx.beginPath(); ctx.rect((area[0] - 1) * TS, (area[1] - 1) * TS, (area[2] - area[0] + 3) * TS, (area[3] - area[1] + 3) * TS); ctx.clip(); }
   const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? g[Math.max(0, Math.min(H - 1, y)) * W + Math.max(0, Math.min(W - 1, x))] : g[y * W + x]);
-  const trees = [], lamps = [], leaf = LEAVES[season], grassTint = season === 'otono' ? '#E2C46E' : season === 'invierno' ? '#B9C9A8' : null, tint = (c) => (grassTint ? mix(c, grassTint, 0.28) : c);
+  const trees = [], lamps = [], clear = clearings(world), grassTint = season === 'otono' ? '#E2C46E' : season === 'invierno' ? '#B9C9A8' : null, tint = (c) => (grassTint ? mix(c, grassTint, 0.28) : c);
   const G = { grass: tint(C.grass), meadow: tint(C.meadow), park: tint(C.park), forest: tint(C.forest) };
   const spots = []; const water = [];
 
   const peaks = [];
   for (let ty = ay; ty <= by; ty++) for (let tx = ax; tx <= bx; tx++) {
-    const c = g[ty * W + tx], x = tx * TS, y = ty * TS, n = (dx, dy) => at(tx + dx, ty + dy), h = hash(tx, ty);
+    const c = g[ty * W + tx], x = tx * TS, y = ty * TS, n = (dx, dy) => at(tx + dx, ty + dy), h = hash(tx, ty), up = grown(g, W, H, tx, ty, season, clear);
+    if (up) (up.t === 'tree' ? trees : up.t === 'peak' ? peaks : up.t === 'sun' ? spots : []).push(up);
     switch (c) {
-      case T.PARK: ground(ctx, x, y, tx, ty, G.park); if (h < 0.34) trees.push([x, y, 'round', leaf[Math.floor(h * 60) % 3]]); else if (h < 0.5 && season !== 'invierno') flower(ctx, x + 4 + (Math.floor(h * 20) % 8), y + 6, ['#F27BA0', '#FFFFFF', '#F7CF4A'][Math.floor(h * 30) % 3]); break;
-      case T.FOREST: ground(ctx, x, y, tx, ty, G.forest); if (h < 0.78) trees.push([x + Math.floor(hash(tx, ty, 5) * 5) - 2, y + Math.floor(hash(tx, ty, 6) * 4) - 2, h < 0.4 ? 'pine' : 'round', h < 0.4 ? '#2F7A4E' : leaf[Math.floor(h * 60) % 3]]); break;
+      case T.PARK: ground(ctx, x, y, tx, ty, G.park); if (h >= 0.34 && h < 0.5 && season !== 'invierno') flower(ctx, x + 4 + (Math.floor(h * 20) % 8), y + 6, ['#F27BA0', '#FFFFFF', '#F7CF4A'][Math.floor(h * 30) % 3]); break;
+      case T.FOREST: ground(ctx, x, y, tx, ty, G.forest); break;
       case T.MEADOW: ground(ctx, x, y, tx, ty, G.meadow); if (h < 0.3 && season !== 'invierno') flower(ctx, x + 3 + Math.floor(hash(tx, ty, 2) * 9), y + 3 + Math.floor(hash(tx, ty, 8) * 9), ['#F27BA0', '#FFFFFF', '#F7CF4A'][Math.floor(h * 30) % 3]); break;
       case T.FARM: { const a = (Math.floor(tx / 5) + Math.floor(ty / 4)) % 3, cc = [['#C9D98A', '#B0C46A'], ['#E6CF7E', '#D4B95E'], ['#A9CC74', '#90B65C']][a]; for (let k = 0; k < TS; k += 4) { rect(ctx, x, y + k, TS, 2, cc[0]); rect(ctx, x, y + k + 2, TS, 2, cc[1]); } if (tx % 5 === 0) rect(ctx, x, y, 1, TS, dk(cc[1], 0.84)); if (ty % 4 === 0) rect(ctx, x, y, TS, 1, dk(cc[1], 0.84)); break; }
       case T.WATER: {
@@ -132,7 +168,7 @@ export function renderTerrain(world, { moment = 'mañana', season = 'verano', xm
         if (land(1, 0)) { rect(ctx, x + 14, y, 2, TS, shore(n(1, 0))); rect(ctx, x + 13, y, 1, TS, C.foam); }
         break;
       }
-      case T.SAND: rect(ctx, x, y, TS, TS, C.sand); for (let k = 0; k < 3; k++) px(ctx, x + Math.floor(hash(tx, ty, k) * 16), y + Math.floor(hash(ty, tx, k) * 16), C.sandd); if (h < 0.05 && season !== 'invierno') spots.push([x, y, h]); break;
+      case T.SAND: rect(ctx, x, y, TS, TS, C.sand); for (let k = 0; k < 3; k++) px(ctx, x + Math.floor(hash(tx, ty, k) * 16), y + Math.floor(hash(ty, tx, k) * 16), C.sandd); break;
       case T.ROAD: {
         rect(ctx, x, y, TS, TS, C.road); if (h < 0.4) px(ctx, x + Math.floor(hash(tx, ty, 1) * 16), y + Math.floor(hash(tx, ty, 2) * 16), C.roadd);
         const N = isPaved(n(0, -1)), S = isPaved(n(0, 1)), Wt = isPaved(n(-1, 0)), E = isPaved(n(1, 0)), rv = n(0, -1) === T.ROAD || n(0, 1) === T.ROAD, rh = n(-1, 0) === T.ROAD || n(1, 0) === T.ROAD;
@@ -144,7 +180,7 @@ export function renderTerrain(world, { moment = 'mañana', season = 'verano', xm
       case T.PATH: {
         const nb = [n(0, -1), n(0, 1), n(-1, 0), n(1, 0)], urban = nb.some((q) => q === T.BUILDING || q === T.CITY), un = UNDER.find((q) => nb.includes(q));
         ground(ctx, x, y, tx, ty, { [T.SAND]: C.sand, [T.SNOW]: SNOW, [T.DUNE]: DUNE, [T.ROCK]: ROCKY, [T.FOREST]: G.forest, [T.MEADOW]: G.meadow, [T.PARK]: G.park }[un] || G.grass);
-        if (urban) { rect(ctx, x, y, TS, TS, C.walk); if (!isPaved(nb[0])) rect(ctx, x, y, TS, 1, C.walkd); if (!isPaved(nb[1])) rect(ctx, x, y + 15, TS, 1, C.walkd); if (!isPaved(nb[2])) rect(ctx, x, y, 1, TS, C.walkd); if (!isPaved(nb[3])) rect(ctx, x + 15, y, 1, TS, C.walkd); if (h < 0.4) { px(ctx, x + Math.floor(hash(tx, ty, 1) * 14) + 1, y + Math.floor(hash(tx, ty, 2) * 14) + 1, C.walkd); px(ctx, x + Math.floor(hash(tx, ty, 5) * 14) + 1, y + Math.floor(hash(tx, ty, 7) * 14) + 1, C.walkd); } if (hash(tx, ty, 31) < 0.07) lamps.push([x + 11, y - 5]); else if (hash(tx, ty, 32) < 0.05) trees.push([x, y - 4, 'round', leaf[0]]); break; }
+        if (urban) { rect(ctx, x, y, TS, TS, C.walk); if (!isPaved(nb[0])) rect(ctx, x, y, TS, 1, C.walkd); if (!isPaved(nb[1])) rect(ctx, x, y + 15, TS, 1, C.walkd); if (!isPaved(nb[2])) rect(ctx, x, y, 1, TS, C.walkd); if (!isPaved(nb[3])) rect(ctx, x + 15, y, 1, TS, C.walkd); if (h < 0.4) { px(ctx, x + Math.floor(hash(tx, ty, 1) * 14) + 1, y + Math.floor(hash(tx, ty, 2) * 14) + 1, C.walkd); px(ctx, x + Math.floor(hash(tx, ty, 5) * 14) + 1, y + Math.floor(hash(tx, ty, 7) * 14) + 1, C.walkd); } if (hash(tx, ty, 31) < 0.07) lamps.push([x + 11, y - 5]); break; }
         const arms = [[0, -1, 5, 0, 6, 8], [0, 1, 5, 8, 6, 8], [-1, 0, 0, 5, 8, 6], [1, 0, 8, 5, 8, 6]];
         rect(ctx, x + 4, y + 4, 8, 8, C.walkd); for (const [dx, dy, ax, ay, aw, ah] of arms) if (isPaved(n(dx, dy))) rect(ctx, x + ax - (dx ? 0 : 1), y + ay - (dy ? 0 : 1), aw + (dx ? 0 : 2), ah + (dy ? 0 : 2), C.walkd);
         for (const [dx, dy, ax, ay, aw, ah] of arms) if (isPaved(n(dx, dy))) rect(ctx, x + ax, y + ay, aw, ah, C.walk); rect(ctx, x + 5, y + 5, 6, 6, C.walk);
@@ -160,35 +196,33 @@ export function renderTerrain(world, { moment = 'mañana', season = 'verano', xm
       case T.BUILDING: break;
       case T.ROCK: {
         ground(ctx, x, y, tx, ty, ROCKY); if (h < 0.2) { rect(ctx, x + 3, y + 10, 5, 3, dk(ROCKY, 0.8)); rect(ctx, x + 3, y + 10, 4, 1, lt(ROCKY, 1.3)); }
-        // Peaks stand on every other tile of the range, never on its edge.
-        if ((tx + ty) % 2 === 0 && [n(1, 0), n(-1, 0), n(0, -1)].every((q) => q === T.ROCK || q === T.SNOW)) peaks.push([x, y, h, n(0, -1) === T.SNOW]);
         break;
       }
-      case T.SNOW: ground(ctx, x, y, tx, ty, SNOW); if (h < 0.16) trees.push([x, y - 2, 'pine', '#5E9A84']); else if (h > 0.93 && n(0, -1) === T.SNOW) peaks.push([x, y, 1, true]); break;
-      case T.DUNE: { rect(ctx, x, y, TS, TS, DUNE); const o = Math.floor(hash(tx, ty, 2) * 6); rect(ctx, x + o, y + 5, 9, 1, dk(DUNE, 0.88)); rect(ctx, x + o + 2, y + 4, 5, 1, lt(DUNE, 1.3)); rect(ctx, x + ((o * 3) % 7), y + 12, 7, 1, dk(DUNE, 0.88)); if (h < 0.05) { rect(ctx, x + 7, y + 3, 3, 10, INK); rect(ctx, x + 8, y + 4, 1, 8, '#4E9A55'); rect(ctx, x + 4, y + 6, 3, 1, '#4E9A55'); rect(ctx, x + 4, y + 4, 1, 2, '#4E9A55'); } break; }
+      case T.SNOW: ground(ctx, x, y, tx, ty, SNOW); break;
+      case T.DUNE: { rect(ctx, x, y, TS, TS, DUNE); const o = Math.floor(hash(tx, ty, 2) * 6); rect(ctx, x + o, y + 5, 9, 1, dk(DUNE, 0.88)); rect(ctx, x + o + 2, y + 4, 5, 1, lt(DUNE, 1.3)); rect(ctx, x + ((o * 3) % 7), y + 12, 7, 1, dk(DUNE, 0.88)); if (up) { rect(ctx, x + 7, y + 3, 3, 10, INK); rect(ctx, x + 8, y + 4, 1, 8, '#4E9A55'); rect(ctx, x + 4, y + 6, 3, 1, '#4E9A55'); rect(ctx, x + 4, y + 4, 1, 2, '#4E9A55'); } break; }
       case T.CITY: {
         rect(ctx, x, y, TS, TS, SLAB); rect(ctx, x, y + 7, TS, 1, SLABD); rect(ctx, x, y + 15, TS, 1, SLABD); rect(ctx, x + 7, y, 1, 7, SLABD); rect(ctx, x + 15, y + 8, 1, 7, SLABD);
-        if (h < 0.16) { rect(ctx, x + 3, y + 9, 10, 6, C.roadd); rect(ctx, x + 4, y + 10, 8, 4, '#A9835F'); trees.push([x, y - 1, 'round', leaf[Math.floor(h * 60) % 3]]); }
+        if (up) { rect(ctx, x + 3, y + 9, 10, 6, C.roadd); rect(ctx, x + 4, y + 10, 8, 4, '#A9835F'); }
         break;
       }
-      default: ground(ctx, x, y, tx, ty, G.grass); if (h < 0.02) trees.push([x, y - 2, 'round', leaf[0]]);
+      default: ground(ctx, x, y, tx, ty, G.grass);
     }
   }
   const bs = lots(g, W, H).filter((b) => b.x <= bx && b.x + b.w >= ax && b.y <= by && b.y + b.h >= ay);
-  peaks.sort((a, b) => a[1] - b[1]).forEach((p) => peak(ctx, ...p));
+  peaks.sort((a, b) => a.y - b.y).forEach((p) => peak(ctx, p.x, p.y, p.h, p.snow));
   for (const b of bs) { let street = false; for (let i = 0; i < b.w; i++) if (isPaved(at(b.x + i, b.y + b.h))) street = true; b.floors = town[b.y * W + b.x] > 0.62 ? b.h : 1; building(ctx, b, night, street); }
-  for (const [x, y, k] of spots) { const c = ['#E05A4F', '#5B7FD0', '#F7CF4A'][Math.floor(k * 1000) % 3]; disc(ctx, x + 8, y + 7, 7, INK); disc(ctx, x + 8, y + 7, 6, c); rect(ctx, x + 7, y + 1, 2, 12, '#FFF6E3'); rect(ctx, x + 2, y + 6, 12, 2, '#FFF6E3'); }
-  trees.sort((a, b) => a[1] - b[1]);
-  for (const [x, y, k, c] of trees) { ctx.fillStyle = 'rgba(42,31,45,.18)'; ctx.fillRect(x + 1, y + 13, 14, 3); ctx.drawImage(tree(k, c), x - 2, y - 8); }
+  for (const { x, y, h: k } of spots) { const c = ['#E05A4F', '#5B7FD0', '#F7CF4A'][Math.floor(k * 1000) % 3]; disc(ctx, x + 8, y + 7, 7, INK); disc(ctx, x + 8, y + 7, 6, c); rect(ctx, x + 7, y + 1, 2, 12, '#FFF6E3'); rect(ctx, x + 2, y + 6, 12, 2, '#FFF6E3'); }
+  trees.sort((a, b) => a.y - b.y);
+  for (const { x, y, k, c } of trees) { ctx.fillStyle = 'rgba(42,31,45,.18)'; ctx.fillRect(x + 1, y + 13, 14, 3); ctx.drawImage(tree(k, c), x - 2, y - 8); }
   for (const [x, y] of lamps) { rect(ctx, x + 1, y + 3, 1, 9, INK); rect(ctx, x, y, 3, 3, INK); px(ctx, x + 1, y + 1, C.gold); }
-  if (moment === 'tarde') { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#FFE2C4'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over'; }
+  drawPaint(ctx, world.paint, TS, ax, ay, bx, by);
+  if (moment === 'tarde') { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = LIGHT.tarde; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over'; }
   if (night) {
-    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#9498DA'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = LIGHT.noche; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over';
     for (const [x, y] of lamps) { ctx.globalAlpha = 0.16; disc(ctx, x + 1, y + 4, 15, '#FFE9A8'); ctx.globalAlpha = 0.2; disc(ctx, x + 1, y + 4, 9, '#FFE9A8'); ctx.globalAlpha = 1; rect(ctx, x, y, 3, 3, '#FFF3C4'); }
   }
-  if (xmas) for (const [x, y] of trees) if (hash(x, y, 51) < 0.45) for (const [bx, by, c] of BULBS) px(ctx, x - 2 + bx, y - 8 + by, c);
+  if (xmas) for (const o of trees) bulbs(ctx, o);
   if (moment !== 'mañana') for (const b of bs) for (const [i, w] of b.wins.entries()) if (hash(b.x * 7 + i, b.y, 41) < (night ? 0.5 : 0.25)) { rect(ctx, w[0], w[1], w[2], w[3], hash(b.x, i, b.y) < 0.8 ? '#FCE08A' : '#FFC27A'); px(ctx, w[0], w[1], '#FFF6D8'); }
-  drawPaint(ctx, world.paint, TS, ax, ay, bx, by);
   if (area) ctx.restore();
   return { cv, water, lots: bs };
 }

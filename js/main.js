@@ -20,6 +20,7 @@ import * as cloud from './cloud.js';
 import { firebaseConfig } from './firebase-config.js';
 import { welcome, whoAreYou, lobby, loadingScreen } from './screens/onboarding.js';
 import { chooseWorld, otherOf } from './screens/worlds.js';
+import { randomLook } from './pixel/sprites.js';
 
 const TABS = [['mapa', 'Mapa', 'mapa'], ['diario', 'Diario', 'diario'], null, ['pandilla', 'Pandilla', 'pandilla'], ['misiones', 'Misiones', 'mision']];
 const RENDER = { diario: diaryScreen, pandilla: gangScreen, misiones: missionsScreen };
@@ -100,6 +101,7 @@ function onIncoming(l) {
 }
 
 Object.assign(nav, {
+  trial: false, leaveTrial: () => location.replace(location.pathname), startTrial: () => location.assign(location.pathname + '?inicio'),
   refresh: () => renderOther(), go, addPlan: openAddPlan, openPlan, openPerson, editPerson, openPlace, openSettings, openHouse, openAlbum, openRoulette, openRecap, openWorld, openPaint,
   andanzas: () => andanzas, openWorlds: () => openWorlds(), isNew, busy: () => choosing, news: () => incoming.length + andanzas.filter((a) => isNew(a.id)).length,
 });
@@ -118,7 +120,25 @@ function fatal(title, retry = true) {
   app().replaceChildren(h('div.loading', h('h2', null, title), retry ? h('button.btn.yes', { type: 'button', onClick: () => location.reload() }, 'Reintentar') : null));
 }
 
+// The game from its very first screen, for whoever already has an account. Nothing is saved anywhere, and
+// the account is not even opened: leaving it (or closing the app) brings everything back.
+async function trial() {
+  nav.trial = true;
+  localStorage.removeItem('andanzas.sellos.prueba');
+  await welcome();
+  const me = await whoAreYou({ save: (d) => ({ ...d }) });
+  const pair = await chooseWorld({ trial: me }) === 'pareja', you = { name: 'Alex', look: randomLook('persona') };
+  store.attach('yo', 'prueba', null);
+  store.hydrateMeta({ members: ['yo', pair ? 'alex' : 'yo'], since: store.today(), house: null, profiles: { yo: me, alex: you } });
+  store.createWorld(await newWorld());
+  store.settle();
+  await new Promise((r) => setTimeout(r));
+  boot();
+  toast(`¡Hola, ${store.get().world.name}!`);
+}
+
 async function start() {
+  if (/[?&]inicio\b/.test(location.search)) { trial(); return; }
   // Example data to try things out while developing; never on the published site.
   if (['localhost', '127.0.0.1'].includes(location.hostname) && /[?&]demo/.test(location.search)) { (await import('../dev/demo-data.js')).fill(store, /[?&]demo=vacio/.test(location.search), /[?&]solo\b|[?&]demo=solo/.test(location.search)); await new Promise((r) => setTimeout(r)); boot(); return; }
   // Arriving through someone's link: their code waits until there is a character.

@@ -33,7 +33,7 @@ export function openPaint() {
 
   // Your places, seen but not touched.
   const spots = nav.map.placesNow().map((p) => ({ ...p, looks: [], nc: 0 }));
-  world.trails = nav.map.trailsNow();
+  world.trails = nav.map.trailsNow(); world.spots = spots.filter((p) => !p.home).map((p) => [p.tx, p.ty]);
 
   const snap = () => { undo.push({ g: g.slice(), things: { ...world.things }, paint: { ...world.paint } }); if (undo.length > 40) undo.shift(); dirty = true; };
   const box = (x0, y0, x1, y1) => { if (!stroke.box) stroke.box = [x0, y0, x1, y1]; else { const b = stroke.box; stroke.box = [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)]; } };
@@ -51,7 +51,7 @@ export function openPaint() {
     if (tx < 0 || ty < 0 || tx >= W || ty >= H) return; const k = `${tx}_${ty}`;
     if (tool === 'goma') { for (const [a, b] of [[0, 0], [0, 1], [0, 2], [1, 0], [-1, 0], [1, 1], [-1, 1]]) { const q = `${tx + a}_${ty + b}`; if (world.things[q]) { delete world.things[q]; sfx('back'); break; } } }
     else { const d = propDef(thing); if (!first && d?.w > 22) return; world.things[k] = thing; sfx('place'); }
-    view.setThings(world.things);
+    view.setThings(world.things); box(Math.max(0, tx - 4), Math.max(0, ty - 4), Math.min(W - 1, tx + 4), Math.min(H - 1, ty + 4));   // the trees make room
   }
   const land = () => view.land[3].getContext('2d');
   function dot(x, y, c) {

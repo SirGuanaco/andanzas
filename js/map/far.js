@@ -3,11 +3,12 @@
 import { canvas, rect, px, hash, INK } from '../pixel/core.js';
 import { pen, lt, dk, mix } from '../pixel/paint.js';
 import { T } from './tiles.js';
+import { LIGHT } from './light.js';
 import { lots, LEAVES, ROOFS, WALLS, COLORS as C, SLAB, ROCKY, SNOW, DUNE, withTrails, drawPaint } from './render.js';
 
 export function renderFar(city, { moment = 'mañana', season = 'verano' } = {}, ts = 8) {
   const W = city.w, H = city.h, g = withTrails(city), night = moment === 'noche', [cv, ctx] = canvas(W * ts, H * ts), p = pen(ctx);
-  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? T.GRASS : g[y * W + x]);
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? g[Math.max(0, Math.min(H - 1, y)) * W + Math.max(0, Math.min(W - 1, x))] : g[y * W + x]);
   const tone = season === 'otono' ? '#E2C46E' : season === 'invierno' ? '#B9C9A8' : null, tint = (c) => (tone ? mix(c, tone, 0.28) : c), leaf = LEAVES[season];
   const BASE = { [T.PARK]: tint(C.park), [T.FOREST]: tint(C.forest), [T.MEADOW]: tint(C.meadow), [T.WATER]: C.water, [T.SAND]: C.sand, [T.ROAD]: ts > 2 ? C.road : '#CFC8DA', [T.PATH]: C.walk, [T.CITY]: SLAB, [T.ROCK]: ROCKY, [T.SNOW]: SNOW, [T.DUNE]: DUNE, [T.PLAZA]: C.stone, [T.PITCH]: C.pitch, [T.BRIDGE]: C.plank, [T.BUILDING]: '#D9C2A8' }, grass = tint(C.grass), trees = [], hills = [];
   for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
@@ -53,7 +54,7 @@ export function renderFar(city, { moment = 'mañana', season = 'verano' } = {}, 
     if (ts > 4) p.r(x + 2, y - 4, 4, 1, INK).r(x + 1, y - 3, 6, 8, INK).r(x, y - 2, 8, 6, INK).r(x + 2, y - 3, 4, 7, dk(c, 0.8)).r(x + 1, y - 2, 6, 5, dk(c, 0.8)).r(x + 2, y - 3, 3, 4, c).r(x + 1, y - 2, 4, 3, c).r(x + 2, y - 2, 2, 1, lt(c, 1.3)).r(x + 3, y + 5, 2, 2, '#6E4630'); else p.r(x, y, 4, 3, dk(c, 0.62)).r(x, y, 3, 2, c).p(x + 1, y + 3, '#6E4630');
   }
   drawPaint(ctx, city.paint, ts);
-  if (moment === 'tarde' || night) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = night ? '#9498DA' : '#FFE2C4'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over'; }
+  if (moment === 'tarde' || night) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = LIGHT[moment]; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over'; }
   if (moment !== 'mañana') for (const [x, y, w, h] of wins) if (ts === 2 || hash(x, y, 41) < (night ? 0.5 : 0.25)) rect(ctx, x, y, w, h, '#FCE08A');
   return cv;
 }

@@ -37,13 +37,13 @@ export function welcome() {
     const go = () => { aside.remove(); root.remove(); resolve(); };
     root.append(titleScreen(
       h('button.btn.primary.block.big', { type: 'button', onClick: go }, 'Empezar'),
-      canInstall() ? h('button.btn.block', { type: 'button', onClick: install }, 'Instalar') : null,
+      nav.trial ? h('button.btn.block', { type: 'button', onClick: () => nav.leaveTrial() }, 'Volver a mi partida') : canInstall() ? h('button.btn.block', { type: 'button', onClick: install }, 'Instalar') : null,
       h('button.smallprint', { type: 'button', onClick: openLegal }, '+14 · Privacidad')));
   });
 }
 
 // ---------------------------------------------------------------- who are you
-export function whoAreYou() {
+export function whoAreYou({ save = cloud.createProfile } = {}) {
   return new Promise((resolve) => {
     const root = overlay();
     const d = { name: '', look: randomLook('persona') };
@@ -60,7 +60,7 @@ export function whoAreYou() {
         h('button.btn.yes.block', { type: 'button', disabled: busy, style: { marginTop: '10px' }, onClick: async () => {
           if (!d.name.trim()) { toast('Pon tu nombre'); input.focus(); return; }
           busy = true; render();
-          try { const p = await cloud.createProfile({ name: d.name.trim(), look: d.look }); room.destroy(); root.remove(); resolve(p); }
+          try { const p = await save({ name: d.name.trim(), look: d.look }); room.destroy(); root.remove(); resolve(p); }
           catch (e) { console.warn(e); busy = false; render(); toast('Sin conexión'); }
         } }, busy ? '…' : 'Siguiente')));
     }

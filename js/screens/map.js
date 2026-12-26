@@ -54,8 +54,8 @@ export function createMapScreen() {
     });
     const home = { tx: w.home.x, ty: w.home.y, looks: couple }, out = places.filter((p) => !p.home).map((p) => [p.tx, p.ty]);
     // Drawn again only when the land, the brush or the trails change.
-    const k = w.trails ? out.map(String).sort().join(';') : '';
-    if (worldRef !== w || paintRef !== store.painted() || k !== key) { worldRef = w; paintRef = store.painted(); key = k; drawn = { ...w, paint: paintRef, trails: w.trails ? trails(decode(w.grid), w.w, w.h, [w.home.x, w.home.y], out) : null }; view.setCity(drawn, env()); }
+    const k = w.trails + out.map(String).sort().join(';');
+    if (worldRef !== w || paintRef !== store.painted() || k !== key) { worldRef = w; paintRef = store.painted(); key = k; drawn = { ...w, spots: out, paint: paintRef, trails: w.trails ? trails(decode(w.grid), w.w, w.h, [w.home.x, w.home.y], out) : null }; view.setCity(drawn, env()); }
     view.setData({ places, missions, home, walkers: [...couple, ...store.pets().slice(0, 2).map((p) => p.look)], pair: couple.length > 1 });
     renderHud();
     if (!card.hidden && card.dataset.id) {
@@ -69,7 +69,7 @@ export function createMapScreen() {
     hud.replaceChildren(
       h('button.city', { type: 'button', 'aria-label': `${s.world.name}. Cambiar el mundo`, onClick: () => nav.openWorld() }, icon('mundo'), h('span', null, s.world.name || 'Mundo')),
       h('div.btns',
-        me ? h('button.btn.icon.me', { type: 'button', 'aria-label': 'Mundos', title: 'Mundos', onClick: () => nav.openWorlds() }, h('span.faceclip', portrait(me.look)), nav.news() ? h('span.dot', null, nav.news()) : null) : null,
+        nav.trial ? h('button.btn.small.yes.leave', { type: 'button', onClick: () => nav.leaveTrial() }, 'Salir') : me ? h('button.btn.icon.me', { type: 'button', 'aria-label': 'Mundos', title: 'Mundos', onClick: () => nav.openWorlds() }, h('span.faceclip', portrait(me.look)), nav.news() ? h('span.dot', null, nav.news()) : null) : null,
         h('button.btn.icon', { type: 'button', 'aria-label': 'Ajustes', title: 'Ajustes', onClick: () => nav.openSettings() }, icon('engranaje'))),
       h('div.stats',
         days != null && !store.solo() ? h('span.chip.days', { title: 'Días juntos' }, heart(), `${fmtNum(days)} ${days === 1 ? 'día' : 'días'}`) : null,

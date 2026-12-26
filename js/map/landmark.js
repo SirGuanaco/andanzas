@@ -75,6 +75,7 @@ export function landmark(kind, venue, type, seed = '') {
     B[shape](g, c, w);
   });
 }
+export const isOpen = (venue) => !!OPEN[venue];
 export function homeMark(lit) {
   return cached('lmcasa' + lit, 44, 42, (g) => {
     g.r(6, 18, 32, 22, '#FBEFD8').r(6, 18, 32, 2, '#DCC6A2').f([[1, 20], [22, 3], [43, 20]], '#E05A4F').f([[5, 18], [22, 5], [24, 5], [9, 18]], '#F0897E').r(30, 5, 5, 8, '#C98670').r(29, 4, 7, 2, '#7A4A30');

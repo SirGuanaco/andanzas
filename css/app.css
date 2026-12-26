@@ -185,6 +185,7 @@ button.toggle, .type, .person, .tabs button, .venues button, .patgrid button, .p
 .hud .city img { flex: none; }
 .hud .btns { display: flex; gap: 6px; margin-left: auto; flex: none; }
 .hud .btns .btn { width: 44px; min-height: 44px; }
+.hud .btns .btn.leave { width: auto; padding: 0 12px 4px; }
 .hud .stats { position: absolute; left: 0; top: 50px; display: flex; gap: 6px; }
 .hud .chip.days { background: #F9A8C0; }
 .hud .chip.explored { background: var(--yellow); }

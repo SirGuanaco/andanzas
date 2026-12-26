@@ -26,6 +26,8 @@ export function openSettings() {
 
         s.world ? h('button.btn.block', { type: 'button', onClick: () => nav.openWorld() }, icon('pincel'), s.world.name || 'Mundo') : null,
 
+        h('button.btn.block', { type: 'button', onClick: () => (nav.trial ? nav.leaveTrial() : nav.startTrial()) }, icon('girar'), nav.trial ? 'Volver a mi partida' : 'Ver desde el principio'),
+
         h('section.panel', { style: { padding: '14px' } },
           h('p.label.muted', null, 'Sonido'),
           h('div.seg', { style: { marginTop: '10px' } }, [['sfx', 'Efectos'], ['music', 'Música']].map(([k, n]) => { const on = soundPrefs()[k] && !soundPrefs().mute; return h('button.toggle', { type: 'button', 'aria-pressed': String(on), onClick: () => { setSound(k, !on); if (k === 'sfx') sfx('win'); sheet.refresh(); } }, n); })),
@@ -39,8 +41,8 @@ export function openSettings() {
 
         h('div.row.wrap', { style: { justifyContent: 'center', marginTop: '20px' } },
           h('button.btn.small.ghost', { type: 'button', onClick: openLegal }, 'Privacidad'),
-          h('button.btn.small.ghost.danger', { type: 'button', onClick: removeAndanza }, store.us('Borrar Andanza', 'Borrar mundo')),
-          h('button.btn.small.ghost.danger', { type: 'button', onClick: removeAccount }, 'Borrar cuenta')),
+          nav.trial ? null : h('button.btn.small.ghost.danger', { type: 'button', onClick: removeAndanza }, store.us('Borrar Andanza', 'Borrar mundo')),
+          nav.trial ? null : h('button.btn.small.ghost.danger', { type: 'button', onClick: removeAccount }, 'Borrar cuenta')),
       );
     },
   });

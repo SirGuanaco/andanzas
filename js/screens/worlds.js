@@ -26,13 +26,14 @@ export function pictureOf(me, other, pair) {
 }
 
 // Resolves with the id of the world to open, or null if you go back.
-export function chooseWorld({ canCancel = false } = {}) {
+// trial: the character of someone who only looks around; then it resolves 'solo' or 'pareja'.
+export function chooseWorld({ canCancel = false, trial = null } = {}) {
   return new Promise((resolve) => {
     const root = h('div.screen.full', { 'data-tema': 'portada', style: { zIndex: 55, background: 'var(--paper)' } });
     app().append(root);
-    const me = cloud.myProfile(), current = store.get().aid;
+    const me = trial || cloud.myProfile(), current = store.get().aid;
     const st = { list: nav.andanzas(), incoming: [], outgoing: [], busy: false };
-    const unsubs = [
+    const unsubs = trial ? [] : [
       cloud.watchAndanzas((l) => { st.list = l.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); render(); }),
       cloud.watchIncoming((l) => { st.incoming = l; render(); }),
       cloud.watchOutgoing((l) => { st.outgoing = l; render(); }),
@@ -41,12 +42,14 @@ export function chooseWorld({ canCancel = false } = {}) {
     const finish = (aid) => { if (finished) return; finished = true; unsubs.forEach((u) => u()); root.remove(); resolve(aid); };
 
     async function mine() {
+      if (trial) { sfx('win'); finish('solo'); return; }
       if (st.busy) return;
       if (!navigator.onLine) { toast('Sin conexión'); return; }
       st.busy = true; render();
       try { const aid = await cloud.createSolo(store.today()); sfx('win'); finish(aid); } catch (e) { console.warn(e); st.busy = false; render(); toast('Sin conexión'); }
     }
     async function pair() {
+      if (trial) { sfx('win'); finish('pareja'); return; }
       const aid = await lobby({ known: st.list.map((a) => a.id), canCancel: true });
       if (aid) finish(aid);
     }
@@ -70,7 +73,7 @@ export function chooseWorld({ canCancel = false } = {}) {
         shared.map((a) => { const o = otherOf(a); return card(pictureOf(me, o, true), o ? `Con ${o.name}` : '…', a.world?.name, mark(a), open(a)); }),
         shared.length && !news ? h('button.btn.block', { type: 'button', onClick: pair }, '+ En pareja')
           : card(pictureOf(me, inv ? { look: inv.fromLook } : null, true), 'En pareja', '', news || '+', pair, '.new'),
-        h('div.center', { style: { marginTop: 'auto' } }, h('button.smallprint', { type: 'button', onClick: () => openQR(inviteLink(me.code)) }, 'Compartir'), h('button.smallprint', { type: 'button', onClick: openLegal }, 'Privacidad'), h('button.smallprint', { type: 'button', onClick: removeAccount }, 'Borrar cuenta'))));
+        trial ? null : h('div.center', { style: { marginTop: 'auto' } }, h('button.smallprint', { type: 'button', onClick: () => openQR(inviteLink(me.code)) }, 'Compartir'), h('button.smallprint', { type: 'button', onClick: openLegal }, 'Privacidad'), h('button.smallprint', { type: 'button', onClick: removeAccount }, 'Borrar cuenta'))));
       root.scrollTop = top;
     }
     render();
