@@ -65,9 +65,9 @@ export function chooseWorld({ canCancel = false } = {}) {
       const top = root.scrollTop;
       root.replaceChildren(h('div.pad.stack.worlds',
         canCancel ? h('button.btn.small.ghost', { type: 'button', style: { alignSelf: 'flex-start' }, onClick: () => finish(null) }, '← Volver') : null,
-        solo.length ? solo.map((a) => card(pictureOf(me, null, false), 'Mi mundo', a.city?.name, mark(a), open(a)))
+        solo.length ? solo.map((a) => card(pictureOf(me, null, false), 'Mi mundo', a.world?.name, mark(a), open(a)))
           : card(pictureOf(me, null, false), 'Mi mundo', '', st.busy ? '…' : '+', mine, '.new'),
-        shared.map((a) => { const o = otherOf(a); return card(pictureOf(me, o, true), o ? `Con ${o.name}` : '…', a.city?.name, mark(a), open(a)); }),
+        shared.map((a) => { const o = otherOf(a); return card(pictureOf(me, o, true), o ? `Con ${o.name}` : '…', a.world?.name, mark(a), open(a)); }),
         shared.length && !news ? h('button.btn.block', { type: 'button', onClick: pair }, '+ En pareja')
           : card(pictureOf(me, inv ? { look: inv.fromLook } : null, true), 'En pareja', '', news || '+', pair, '.new'),
         h('div.center', { style: { marginTop: 'auto' } }, h('button.smallprint', { type: 'button', onClick: () => openQR(inviteLink(me.code)) }, 'Compartir'), h('button.smallprint', { type: 'button', onClick: openLegal }, 'Privacidad'), h('button.smallprint', { type: 'button', onClick: removeAccount }, 'Borrar cuenta'))));

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Letreros</title>
+<style>body{background:#8CCB72;margin:6px;font:11px sans-serif;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:flex-end}div{text-align:center;width:104px}canvas{image-rendering:pixelated}</style></head>
+<body><script type="module">
+// Every plan as it stands on the map. ?from=0&k=80
+import { KINDS } from '../js/plans/catalog.js';
+import { landmark } from '../js/map/landmark.js';
+const q = new URLSearchParams(location.search), from = +(q.get('from') || 0);
+for (const k of Object.values(KINDS).slice(from, from + +(q.get('k') || 80))) { const s = landmark(k, k.venue, k.type, k.id), c = document.createElement('canvas'), d = document.createElement('div'); c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); c.style.width = s.width * +(q.get('s') || 1.5) + 'px'; d.append(c, document.createElement('br'), k.name); document.body.append(d); }
+</script></body></html>

@@ -18,7 +18,7 @@ export function memoryRow(p) {
     h('div.body',
       h('div.t', null, p.title),
       h('div.meta',
-        h('span.s', null, `${fmtDate(p.date, { year: false })}${place ? ' · ' + place.name : ''}`),
+        h('span.s', null, `${fmtDate(p.date, { year: false })}${place?.name ? ' · ' + place.name : ''}`),
         n ? icon('camara', 'Con fotos') : null,
         store.ratingOf(p) ? hearts(store.ratingOf(p)) : null)));
 }

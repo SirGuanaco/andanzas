@@ -4,20 +4,22 @@ import * as store from '../store.js';
 import { h, icon, openSheet, closeAllSheets } from '../ui.js';
 import { nav } from '../nav.js';
 import { SceneView } from '../scene/view.js';
-import { VENUES, seedOf } from '../scene/venues.js';
+import { seedOf } from '../scene/venues.js';
+import { KINDS, kindOf } from '../plans/catalog.js';
 import { momentNow } from '../map/render.js';
 import { sfx } from '../sound.js';
 
 const MODES = [['', 'Lo que sea', 'dado'], ['mision', 'Misiones', 'mision'], ['nuevo', 'Algo nuevo', 'sellos'], ['repetir', 'Repetir', 'diario']];
 function options() {
-  const s = store.get(), mem = store.memories(), done = new Set(mem.map((p) => p.venue || s.places[p.placeId]?.venue).filter(Boolean)), out = [];
+  const s = store.get(), mem = store.memories(), done = new Set(mem.map((p) => kindOf(p)?.id)), out = [];
   for (const m of store.missions()) out.push({ k: 'mision', title: m.title, sub: s.places[m.placeId]?.name || '', scene: store.sceneOf(m), go: () => nav.openPlan(m.id) });
-  for (const v of Object.values(VENUES)) if (!done.has(v.id)) out.push({ k: 'nuevo', title: v.name, scene: { venue: v.id, type: v.type, seed: 1 + Math.floor(Math.random() * 500), moment: momentNow(), cast: store.castOf() }, go: () => nav.addPlan({ mission: true, type: v.type, venue: v.id }) });
+  // Not a day for the doctor or the paperwork.
+  for (const v of Object.values(KINDS)) if (!done.has(v.id) && !['medico', 'tramites', 'trabajo', 'clase', 'limpiar', 'estudiar', 'mudanza', 'votar', 'cenatrabajo'].includes(v.id)) out.push({ k: 'nuevo', title: v.name, scene: { venue: v.venue, type: v.type, seed: 1 + Math.floor(Math.random() * 500), moment: momentNow(), cast: store.castOf() }, go: () => nav.addPlan({ mission: true, kind: v.id }) });
   const seen = new Set();
   for (const p of mem) {
     if (seen.has(p.placeId)) continue; seen.add(p.placeId);
     const days = p.date ? (Date.parse(store.today()) - Date.parse(p.date)) / 86400000 : 0;
-    if (days >= 30 && store.ratingOf(p) >= 4) out.push({ k: 'repetir', title: s.places[p.placeId]?.name || p.title, sub: '', scene: { ...store.sceneOf(p), cast: store.castOf() }, go: () => nav.addPlan({ placeId: p.placeId, mission: true, type: p.type, venue: p.venue }) });
+    if (days >= 30 && store.ratingOf(p) >= 4) out.push({ k: 'repetir', title: store.placeName(s.places[p.placeId]) || p.title, sub: '', scene: { ...store.sceneOf(p), cast: store.castOf() }, go: () => nav.addPlan({ placeId: p.placeId, mission: true }) });
   }
   return out;
 }

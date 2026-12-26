@@ -1,11 +1,9 @@
-// First run: welcome → who you are → your code / your partner's code → the Andanza's city.
+// First run: welcome → who you are → your code / your partner's code. The world comes after (world.js).
 import * as store from '../store.js';
 import * as cloud from '../cloud.js';
 import { h, app, sprite, toast, fmtDate } from '../ui.js';
 import { nav } from '../nav.js';
 import { editPerson } from './gang.js';
-import { searchCities, buildCityMap } from '../map/osm.js';
-import { demoCity } from '../map/demo.js';
 import { crowd, logo } from '../pixel/crowd.js';
 import { randomLook } from '../pixel/sprites.js';
 import { Dressing } from '../scene/dressing.js';
@@ -159,68 +157,5 @@ export function lobby({ known = [], canCancel = false, code = '' } = {}) {
     }
     render();
     if (code) find();
-  });
-}
-
-// ---------------------------------------------------------------- city
-// Search a city and draw its map. Resolves the city object, or null if cancelled or if
-// cancelIf() becomes true (the other person picked the city first).
-export function chooseCity({ canCancel = false, cancelIf = null } = {}) {
-  return new Promise((resolve) => {
-    const root = overlay(45);
-    const st = { q: '', busy: false, results: null, error: '' };
-    // Cities already drawn in your other worlds.
-    const here = store.get().city?.name, known = [...new Map(nav.andanzas().map((a) => a.city).filter((c) => c?.source === 'osm' && c.name !== here).map((c) => [c.name, c])).values()];
-    let finished = false; const couple = store.couplePeople(), street = couple.length ? new Strip(couple.map((p) => p.look), { place: 'calle', heart: couple.length > 1 }) : null;
-    const unsub = cancelIf ? store.subscribe(() => cancelIf() && done(null)) : () => {};
-    function done(v) { if (finished) return; finished = true; unsub(); street?.destroy(); root.remove(); resolve(v); }
-
-    function render() {
-      let input;
-      root.replaceChildren(h('div.pad.stack',
-        h('h1', null, store.us('¿Dónde vivís?', '¿Dónde vives?')),
-        street ? h('div.strip', street.el) : null,
-        h('form.row', { role: 'search', onSubmit: async (e) => {
-          e.preventDefault();
-          st.q = input.value.trim();
-          if (st.q.length < 2) return;
-          st.busy = true; st.error = ''; render();
-          try { st.results = await searchCities(st.q); } catch { st.error = 'Sin conexión'; st.results = null; }
-          st.busy = false; render();
-        } },
-          h('input.input.grow', { ref: (el) => (input = el), value: st.q, placeholder: 'Ciudad o pueblo', 'aria-label': 'Ciudad', autocomplete: 'address-level2', enterkeyhint: 'search' }),
-          h('button.btn.yes', { type: 'submit', disabled: st.busy }, st.busy ? '…' : 'Buscar')),
-        !st.results && known.length ? h('div.results', known.map((c) => h('button', { type: 'button', onClick: () => done(c) }, h('div.t', null, c.name)))) : null,
-        st.error ? h('p', { style: { color: 'var(--red)' } }, st.error) : null,
-        st.results ? (st.results.length
-          ? h('div.results', st.results.map((c) => h('button', { type: 'button', onClick: () => build(c) }, h('div.t', null, c.name), h('div.s', null, c.detail))))
-          : h('p.muted', null, 'Sin resultados')) : null,
-        h('div.row.wrap', { style: { marginTop: '18px' } },
-          h('button.btn.ghost', { type: 'button', onClick: () => done(demoCity()) }, 'Mapa de ejemplo'),
-          canCancel ? h('button.btn.ghost', { type: 'button', onClick: () => done(null) }, 'Cancelar') : null)));
-      setTimeout(() => input && !st.results && input.focus(), 50);
-    }
-
-    async function build(c) {
-      const couple = store.couplePeople();
-      const msg = h('p.muted', null, '…');
-      root.replaceChildren(titleScreen(h('div.panel.building',
-        h('div.row', couple.map((p) => sprite(p.look)), h('h2.grow', null, c.name)),
-        h('div.bar', h('i')),
-        msg)));
-      try {
-        const city = await buildCityMap(c.name, c.lat, c.lon, (m) => (msg.textContent = m));
-        done(city);
-      } catch {
-        if (finished) return;
-        root.replaceChildren(h('div.loading',
-          h('h2', null, 'No se pudo dibujar el mapa'),
-          h('button.btn.yes', { type: 'button', onClick: () => build(c) }, 'Reintentar'),
-          h('button.btn', { type: 'button', onClick: () => done({ ...demoCity(c.name, c.lat, c.lon) }) }, 'Mapa de ejemplo'),
-          h('button.btn.ghost', { type: 'button', onClick: render }, 'Otra ciudad')));
-      }
-    }
-
-    render();
   });
 }

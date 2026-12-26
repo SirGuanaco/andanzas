@@ -117,7 +117,7 @@ export const watchAndanzas = (cb) => F.onSnapshot(
 
 // ---------------------------------------------------------------- one Andanza, live
 // Calls onMeta(doc) and onCol(name, items) on every change; returns { sink, close, loaded }.
-const COLS = ['people', 'places', 'plans', 'stuff', 'photos', 'cities'];
+const COLS = ['people', 'places', 'plans', 'stuff', 'photos', 'paint'];
 export function openAndanza(aid, { onMeta, onCol }) {
   const ref = F.doc(db, 'andanzas', aid);
   let pending = 1 + COLS.length, resolveLoaded, closed = false;
@@ -140,6 +140,7 @@ export function openAndanza(aid, { onMeta, onCol }) {
   for (const c of COLS) listen(c, F.collection(ref, c), (qs) => onCol(c, list(qs)));
   const sink = {
     put: (col, id, obj) => F.setDoc(F.doc(ref, col, id), clean(obj)).catch(warn),
+    merge: (col, id, obj) => F.setDoc(F.doc(ref, col, id), clean(obj), { merge: true }).catch(warn),        // adds to what is there
     patch: (col, id, fields) => F.updateDoc(F.doc(ref, col, id), clean(fields)).catch(warn),
     del: (col, id) => F.deleteDoc(F.doc(ref, col, id)).catch(warn),
     meta: (fields) => F.updateDoc(ref, clean(fields)).catch(warn),
@@ -152,11 +153,11 @@ export function openAndanza(aid, { onMeta, onCol }) {
 // Deletes everything inside an Andanza and leaves it blank and closed for both.
 export async function wipeAndanza(aid) {
   const ref = F.doc(db, 'andanzas', aid);
-  for (const c of COLS) {
+  for (const c of [...COLS, 'cities']) {        // cities: maps kept by older versions
     const qs = await F.getDocs(F.collection(ref, c));
     for (let i = 0; i < qs.docs.length; i += 400) { const b = F.writeBatch(db); qs.docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit(); }
   }
-  await F.updateDoc(ref, { profiles: {}, since: '', city: null, home: null, house: null, closed: true });
+  await F.updateDoc(ref, { profiles: {}, since: '', city: null, home: null, house: null, world: null, closed: true });
 }
 // Deletes your own worlds, your profile, your code, your invitations and the account itself.
 // While it runs, the world closing under your feet must not reload the page.

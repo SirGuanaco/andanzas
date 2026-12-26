@@ -193,8 +193,6 @@ button.toggle, .type, .person, .tabs button, .venues button, .patgrid button, .p
 .btn.me .dot { position: absolute; right: -6px; top: -6px; }
 .mapbtns { position: absolute; right: 8px; bottom: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
 .mapbtns .btn { width: 48px; padding: 0 0 4px; }
-.attrib { position: absolute; left: 6px; bottom: 4px; font: 400 16px/16px var(--mono); color: var(--ink2); background: rgba(255, 246, 227, .85); padding: 2px 4px; z-index: 4; text-transform: uppercase; }
-.attrib a { color: inherit; }
 .mapcard { position: absolute; left: 8px; right: 64px; bottom: 12px; z-index: 6; padding: 0; animation: pop .16s steps(3); }
 .mapcard .crop { height: 96px; border-bottom: 2px solid var(--ink); }
 .mapcard .in { padding: 10px 10px 12px; }
@@ -220,7 +218,6 @@ button.toggle, .type, .person, .tabs button, .venues button, .patgrid button, .p
 .sheet-head .sheet-foot .btn { color: var(--ink); }
 .roomname { padding: 10px 12px 0; flex: none; }
 .sheet.plan .sheet-body, .sheet.house .sheet-body, .sheet.roulette .sheet-body { padding: 14px 0 0; }
-.sheet.world .sheet-body { padding: 0; }
 
 .progress { display: flex; gap: 4px; }
 .progress i { width: 26px; height: 10px; background: var(--cream); }
@@ -418,10 +415,6 @@ input.say:focus { border-bottom-color: var(--ink); outline: none; }
 .facts2 .panel { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding: 14px 8px; text-align: center; min-width: 0; }
 .facts2 b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .facts2 span { font: 400 16px/16px var(--mono); color: var(--muted); }
-.worldbox { position: absolute; inset: 0; }
-.worldbox canvas { touch-action: none; cursor: grab; display: block; }
-.sheet.world .sheet-body { position: relative; overflow: hidden; }
-.worldstats { position: absolute; left: 8px; top: 10px; }
 .sheet.legal section + section { margin-top: 20px; }
 .sheet.legal p { margin-top: 6px; }
 .sheet a { color: #3A56A0; }
@@ -492,3 +485,38 @@ input.say:focus { border-bottom-color: var(--ink); outline: none; }
 .eq i:nth-child(2) { animation-duration: .5s; } .eq i:nth-child(3) { animation-duration: .65s; }
 @keyframes eq { to { height: 20px; } }
 @media (prefers-reduced-motion: reduce) { .eq i { animation: none; } }
+
+/* ------------------------------------------------------------------ your own world */
+.worldpic { position: relative; display: block; width: 384px; max-width: 100%; height: 400px; flex: none; margin: 0 auto; padding: 0; border: 0; background: none; box-shadow: 0 0 0 2px var(--ink), 0 4px 0 2px var(--ink); overflow: hidden; }
+.worldpic canvas { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-192px, -232px); }
+.worldpic .dice { position: absolute; right: 6px; bottom: 6px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; background: var(--cream); box-shadow: 0 0 0 2px var(--ink); }
+.newworld .back { width: 44px; height: 44px; border: 0; background: none; color: inherit; font: 400 44px/40px var(--big); padding: 0; }
+.newworld .worldpic { margin-top: 8px; height: min(400px, calc(100dvh - 300px)); min-height: 240px; }
+.bases { display: grid; grid-template-columns: repeat(3, 1fr); justify-items: center; gap: 4px; }
+.input.big { font: 700 22px/28px var(--px); min-height: 52px; }
+
+/* writing what the plan was */
+.sugs button { min-height: 68px; padding: 4px; }
+.sign { flex: none; width: 72px; height: 60px; display: flex; align-items: center; justify-content: center; }
+.sugs span.grow { font: 700 22px/26px var(--px); }
+.catback { display: flex; align-items: center; gap: 10px; min-height: 44px; border: 0; background: none; padding: 0; font: 700 22px/24px var(--px); }
+.names { margin-top: 10px; }
+
+/* painting the map */
+.sheet.paint .sheet-body { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.paintbox { position: relative; flex: 1; min-height: 0; }
+.paintmap { position: absolute; inset: 0; }
+.paintmap canvas { cursor: crosshair !important; }
+.paintzoom { position: absolute; right: 8px; bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+.paintzoom .btn { width: 48px; padding: 0 0 4px; }
+.paintpanel { flex: none; background: var(--paper); border-top: 2px solid var(--ink); padding: 8px 12px calc(8px + var(--safe-b)); }
+.paintpanel .toolbar { flex-wrap: nowrap; gap: 4px; margin: 6px 0; }
+.paintpanel .toolbar .toggle { flex: 1 1 0; min-width: 0; padding: 4px 0; }
+.dotsize { display: block; background: var(--ink); }
+.palette { display: flex; gap: 10px; overflow-x: auto; margin: 0 -12px; padding: 6px 12px 8px; scrollbar-width: none; min-height: 92px; align-items: flex-start; }
+.palette::-webkit-scrollbar { display: none; }
+.palette > button:not(.swatch) { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; padding: 4px; font: 400 16px/16px var(--mono); text-transform: uppercase; }
+.palette > button[aria-pressed="true"]:not(.swatch) { background: var(--yellow); }
+.palette.tierra img { box-shadow: 0 0 0 2px var(--ink); }
+.palette.pixel { display: grid; grid-template-rows: repeat(2, 36px); grid-auto-flow: column; grid-auto-columns: 36px; gap: 8px; align-items: stretch; }
+.palette.pixel .swatch { width: 36px; height: 36px; }

@@ -1,8 +1,10 @@
-// Tile grid → pixel-art city (16 px tiles): roofs and façades, streets, seasonal trees, lit windows at
-// night. Plus the fog-of-war layer.
+// Tile grid → pixel-art world (16 px tiles): mountains, woods, roofs and façades, seasonal trees, lit
+// windows at night, the trails between places and whatever was painted by hand.
 import { INK, canvas, rect, px, disc, hash } from '../pixel/core.js';
 import { pen, cached, lt, dk, mix } from '../pixel/paint.js';
-import { T, CITY, STREET, civic } from './osm.js';
+import { T, decode } from './tiles.js';
+import { GAME_PAL } from '../pixel/palette.js';
+import { PX_CHARS } from '../scene/props.js';
 
 export const TS = 16;
 const C = {
@@ -15,7 +17,8 @@ export const WALLS = ['#F6E8CF', '#F3D3B4', '#E3EBD8', '#F2C9C0', '#DDE4F0', '#E
 export const COLORS = C;
 export const SLAB = '#DDD5DC';
 const SLABD = '#C9BFCC';
-const isPaved = (c) => c === T.ROAD || c === T.PATH || c === T.PLAZA || c === T.BRIDGE || c === STREET;
+export const ROCKY = '#C3B2A6', SNOW = '#EEF3FA', DUNE = '#F0C987';
+const isPaved = (c) => c === T.ROAD || c === T.PATH || c === T.PLAZA || c === T.BRIDGE;
 
 export function seasonOf(lat, month = new Date().getMonth()) { const m = lat < 0 ? (month + 6) % 12 : month; return m <= 1 || m === 11 ? 'invierno' : m <= 4 ? 'primavera' : m <= 7 ? 'verano' : 'otono'; }
 export function momentNow(d = new Date()) { const k = d.getHours(); return k >= 7 && k < 17 ? 'mañana' : k >= 17 && k < 20 ? 'tarde' : 'noche'; }
@@ -72,16 +75,46 @@ function building(ctx, b, lit, street) {
   void lit;
 }
 
-// opts: { moment, season, xmas }
-export function renderTerrain(city, { moment = 'mañana', season = 'verano', xmas = false } = {}) {
-  const W = city.w, H = city.h, { g, town } = civic(city), night = moment === 'noche';
-  const [cv, ctx] = canvas(W * TS, H * TS);
-  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? T.GRASS : g[y * W + x]);
+// How built-up each tile is, for blocks of flats in the middle of town.
+function density(g, W, H) {
+  const sum = new Float32Array((W + 1) * (H + 1)), out = new Float32Array(W * H), R = 4;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = g[y * W + x]; sum[(y + 1) * (W + 1) + x + 1] = (c === T.BUILDING || c === T.PLAZA || c === T.ROAD || c === T.CITY ? 1 : 0) + sum[y * (W + 1) + x + 1] + sum[(y + 1) * (W + 1) + x] - sum[y * (W + 1) + x]; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1), y0 = Math.max(0, y - R), y1 = Math.min(H, y + R + 1); out[y * W + x] = (sum[y1 * (W + 1) + x1] - sum[y0 * (W + 1) + x1] - sum[y1 * (W + 1) + x0] + sum[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0)); }
+  return out;
+}
+// The grid as it is drawn: over the land, the trails.
+const SOFT = new Set([T.GRASS, T.MEADOW, T.PARK, T.FOREST, T.SAND, T.ROCK, T.SNOW, T.DUNE, T.FARM, T.PITCH]);
+export function withTrails(world) {
+  const g = decode(world.grid);
+  if (world.trails) for (const i of world.trails) { if (SOFT.has(g[i])) g[i] = T.PATH; else if (g[i] === T.WATER) g[i] = T.BRIDGE; }
+  return g;
+}
+// Under a trail, the ground around it shows.
+const UNDER = [T.SAND, T.SNOW, T.DUNE, T.ROCK, T.FOREST, T.MEADOW, T.PARK];
+function peak(ctx, x, y, h, snow) {
+  const g = pen(ctx), H = 15 + Math.floor(h * 6), W = 20 + Math.floor(h * 6), X = x + 8 - (W >> 1), Y = y + 15 - H, c = '#A08E9A';
+  g.f([[X - 1, y + 16], [X + W / 2 - 1, Y - 2], [X + W / 2 + 1, Y - 2], [X + W + 1, y + 16]], INK).f([[X, y + 15], [X + W / 2, Y - 1], [X + W, y + 15]], c).f([[X + W / 2, Y - 1], [X + W, y + 15], [X + W / 2 + 2, y + 15], [X + W / 2 - 2, Y + H / 2]], dk(c, 0.78)).f([[X + 3, y + 15], [X + W / 2, Y + 1], [X + W / 2 - 2, Y + H * 0.6]], lt(c, 1.2));
+  if (snow || h > 0.55) g.f([[X + W / 2, Y - 1], [X + W / 2 + W * 0.17, Y + H * 0.36], [X + W / 2 + 1, Y + H * 0.3], [X + W / 2 - 1, Y + H * 0.44], [X + W / 2 - W * 0.17, Y + H * 0.36]], '#FFFFFF');
+}
+// Your own pixels, 16×16 per tile: { 'x_y': 256 characters of the game's palette }.
+export function drawPaint(ctx, paint, ts, x0 = 0, y0 = 0, x1 = 1e9, y1 = 1e9) {
+  if (!paint) return; const k = TS / ts;
+  for (const key in paint) { const [tx, ty] = key.split('_').map(Number), s = paint[key]; if (!s || tx < x0 || ty < y0 || tx > x1 || ty > y1) continue; for (let b = 0; b < ts; b++) for (let a = 0; a < ts; a++) { const c = s[(b * k + (k >> 1)) * TS + a * k + (k >> 1)]; if (c && c !== '.') px(ctx, tx * ts + a, ty * ts + b, GAME_PAL[PX_CHARS.indexOf(c)] || INK); } }
+}
+
+// opts: { moment, season, xmas }. `world`: { w, h, grid, trails?, paint? }. With `into` and `area`
+// (tiles x0, y0, x1, y1) only that part is drawn again, for the editor.
+export function renderTerrain(world, { moment = 'mañana', season = 'verano', xmas = false } = {}, into = null, area = null) {
+  const W = world.w, H = world.h, g = withTrails(world), town = density(g, W, H), night = moment === 'noche';
+  const [cv, ctx] = into ? [into, into.getContext('2d')] : canvas(W * TS, H * TS), [ax, ay, bx, by] = area ? [Math.max(0, area[0] - 2), Math.max(0, area[1] - 2), Math.min(W - 1, area[2] + 2), Math.min(H - 1, area[3] + 3)] : [0, 0, W - 1, H - 1];
+  if (area) { ctx.save(); ctx.beginPath(); ctx.rect((area[0] - 1) * TS, (area[1] - 1) * TS, (area[2] - area[0] + 3) * TS, (area[3] - area[1] + 3) * TS); ctx.clip(); }
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? g[Math.max(0, Math.min(H - 1, y)) * W + Math.max(0, Math.min(W - 1, x))] : g[y * W + x]);
   const trees = [], lamps = [], leaf = LEAVES[season], grassTint = season === 'otono' ? '#E2C46E' : season === 'invierno' ? '#B9C9A8' : null, tint = (c) => (grassTint ? mix(c, grassTint, 0.28) : c);
   const G = { grass: tint(C.grass), meadow: tint(C.meadow), park: tint(C.park), forest: tint(C.forest) };
   const spots = []; const water = [];
 
-  for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
+  const peaks = [];
+  for (let ty = ay; ty <= by; ty++) for (let tx = ax; tx <= bx; tx++) {
     const c = g[ty * W + tx], x = tx * TS, y = ty * TS, n = (dx, dy) => at(tx + dx, ty + dy), h = hash(tx, ty);
     switch (c) {
       case T.PARK: ground(ctx, x, y, tx, ty, G.park); if (h < 0.34) trees.push([x, y, 'round', leaf[Math.floor(h * 60) % 3]]); else if (h < 0.5 && season !== 'invierno') flower(ctx, x + 4 + (Math.floor(h * 20) % 8), y + 6, ['#F27BA0', '#FFFFFF', '#F7CF4A'][Math.floor(h * 30) % 3]); break;
@@ -92,11 +125,11 @@ export function renderTerrain(city, { moment = 'mañana', season = 'verano', xma
         rect(ctx, x, y, TS, TS, C.water); water.push([tx, ty]);
         const land = (dx, dy) => { const q = n(dx, dy); return q !== T.WATER && q !== T.BRIDGE; }, far = !land(0, -1) && !land(0, 1) && !land(-1, 0) && !land(1, 0) && !land(-2, 0) && !land(2, 0) && !land(0, -2) && !land(0, 2);
         if (far) rect(ctx, x, y, TS, TS, mix(C.water, C.deep, 0.75)); if (h < 0.35) rect(ctx, x + Math.floor(hash(tx, ty, 2) * 10), y + 3 + Math.floor(hash(tx, ty, 3) * 10), 4, 1, lt(C.water, 1.3));
-        const bank = '#C9AE78', inkb = '#3E6E96';
-        if (land(0, -1)) { rect(ctx, x, y, TS, 3, n(0, -1) === T.SAND ? C.sand : bank); rect(ctx, x, y + 3, TS, 1, inkb); rect(ctx, x, y + 4, TS, 1, C.foam); }
-        if (land(0, 1)) { rect(ctx, x, y + 14, TS, 2, n(0, 1) === T.SAND ? C.sand : bank); rect(ctx, x, y + 13, TS, 1, C.foam); }
-        if (land(-1, 0)) { rect(ctx, x, y, 2, TS, n(-1, 0) === T.SAND ? C.sand : bank); rect(ctx, x + 2, y, 1, TS, C.foam); }
-        if (land(1, 0)) { rect(ctx, x + 14, y, 2, TS, n(1, 0) === T.SAND ? C.sand : bank); rect(ctx, x + 13, y, 1, TS, C.foam); }
+        const inkb = '#3E6E96', shore = (q) => (q === T.SAND ? C.sand : q === T.DUNE ? DUNE : q === T.SNOW ? SNOW : '#C9AE78');
+        if (land(0, -1)) { rect(ctx, x, y, TS, 3, shore(n(0, -1))); rect(ctx, x, y + 3, TS, 1, inkb); rect(ctx, x, y + 4, TS, 1, C.foam); }
+        if (land(0, 1)) { rect(ctx, x, y + 14, TS, 2, shore(n(0, 1))); rect(ctx, x, y + 13, TS, 1, C.foam); }
+        if (land(-1, 0)) { rect(ctx, x, y, 2, TS, shore(n(-1, 0))); rect(ctx, x + 2, y, 1, TS, C.foam); }
+        if (land(1, 0)) { rect(ctx, x + 14, y, 2, TS, shore(n(1, 0))); rect(ctx, x + 13, y, 1, TS, C.foam); }
         break;
       }
       case T.SAND: rect(ctx, x, y, TS, TS, C.sand); for (let k = 0; k < 3; k++) px(ctx, x + Math.floor(hash(tx, ty, k) * 16), y + Math.floor(hash(ty, tx, k) * 16), C.sandd); if (h < 0.05 && season !== 'invierno') spots.push([x, y, h]); break;
@@ -109,8 +142,8 @@ export function renderTerrain(city, { moment = 'mañana', season = 'verano', xma
         break;
       }
       case T.PATH: {
-        ground(ctx, x, y, tx, ty, G.grass);
-        const nb = [n(0, -1), n(0, 1), n(-1, 0), n(1, 0)], urban = nb.some((q) => q === T.BUILDING);
+        const nb = [n(0, -1), n(0, 1), n(-1, 0), n(1, 0)], urban = nb.some((q) => q === T.BUILDING || q === T.CITY), un = UNDER.find((q) => nb.includes(q));
+        ground(ctx, x, y, tx, ty, { [T.SAND]: C.sand, [T.SNOW]: SNOW, [T.DUNE]: DUNE, [T.ROCK]: ROCKY, [T.FOREST]: G.forest, [T.MEADOW]: G.meadow, [T.PARK]: G.park }[un] || G.grass);
         if (urban) { rect(ctx, x, y, TS, TS, C.walk); if (!isPaved(nb[0])) rect(ctx, x, y, TS, 1, C.walkd); if (!isPaved(nb[1])) rect(ctx, x, y + 15, TS, 1, C.walkd); if (!isPaved(nb[2])) rect(ctx, x, y, 1, TS, C.walkd); if (!isPaved(nb[3])) rect(ctx, x + 15, y, 1, TS, C.walkd); if (h < 0.4) { px(ctx, x + Math.floor(hash(tx, ty, 1) * 14) + 1, y + Math.floor(hash(tx, ty, 2) * 14) + 1, C.walkd); px(ctx, x + Math.floor(hash(tx, ty, 5) * 14) + 1, y + Math.floor(hash(tx, ty, 7) * 14) + 1, C.walkd); } if (hash(tx, ty, 31) < 0.07) lamps.push([x + 11, y - 5]); else if (hash(tx, ty, 32) < 0.05) trees.push([x, y - 4, 'round', leaf[0]]); break; }
         const arms = [[0, -1, 5, 0, 6, 8], [0, 1, 5, 8, 6, 8], [-1, 0, 0, 5, 8, 6], [1, 0, 8, 5, 8, 6]];
         rect(ctx, x + 4, y + 4, 8, 8, C.walkd); for (const [dx, dy, ax, ay, aw, ah] of arms) if (isPaved(n(dx, dy))) rect(ctx, x + ax - (dx ? 0 : 1), y + ay - (dy ? 0 : 1), aw + (dx ? 0 : 2), ah + (dy ? 0 : 2), C.walkd);
@@ -125,23 +158,24 @@ export function renderTerrain(city, { moment = 'mañana', season = 'verano', xma
         break;
       }
       case T.BUILDING: break;
-      case STREET: {
-        rect(ctx, x, y, TS, TS, '#BDB7C8'); if (h < 0.4) px(ctx, x + Math.floor(hash(tx, ty, 1) * 16), y + Math.floor(hash(tx, ty, 2) * 16), C.roadd);
-        const N = isPaved(n(0, -1)), S = isPaved(n(0, 1)), Wt = isPaved(n(-1, 0)), E = isPaved(n(1, 0));
-        if (!N) { rect(ctx, x, y, TS, 2, SLAB); rect(ctx, x, y + 2, TS, 1, C.roadd); } if (!S) { rect(ctx, x, y + 14, TS, 2, SLAB); rect(ctx, x, y + 13, TS, 1, C.roadd); }
-        if (!Wt) { rect(ctx, x, y, 2, TS, SLAB); rect(ctx, x + 2, y, 1, TS, C.roadd); } if (!E) { rect(ctx, x + 14, y, 2, TS, SLAB); rect(ctx, x + 13, y, 1, TS, C.roadd); }
-        if (hash(tx, ty, 31) < 0.06 && (!Wt || !E)) lamps.push([x + (Wt ? 12 : 1), y - 6]);
+      case T.ROCK: {
+        ground(ctx, x, y, tx, ty, ROCKY); if (h < 0.2) { rect(ctx, x + 3, y + 10, 5, 3, dk(ROCKY, 0.8)); rect(ctx, x + 3, y + 10, 4, 1, lt(ROCKY, 1.3)); }
+        // Peaks stand on every other tile of the range, never on its edge.
+        if ((tx + ty) % 2 === 0 && [n(1, 0), n(-1, 0), n(0, -1)].every((q) => q === T.ROCK || q === T.SNOW)) peaks.push([x, y, h, n(0, -1) === T.SNOW]);
         break;
       }
-      case CITY: {
+      case T.SNOW: ground(ctx, x, y, tx, ty, SNOW); if (h < 0.16) trees.push([x, y - 2, 'pine', '#5E9A84']); else if (h > 0.93 && n(0, -1) === T.SNOW) peaks.push([x, y, 1, true]); break;
+      case T.DUNE: { rect(ctx, x, y, TS, TS, DUNE); const o = Math.floor(hash(tx, ty, 2) * 6); rect(ctx, x + o, y + 5, 9, 1, dk(DUNE, 0.88)); rect(ctx, x + o + 2, y + 4, 5, 1, lt(DUNE, 1.3)); rect(ctx, x + ((o * 3) % 7), y + 12, 7, 1, dk(DUNE, 0.88)); if (h < 0.05) { rect(ctx, x + 7, y + 3, 3, 10, INK); rect(ctx, x + 8, y + 4, 1, 8, '#4E9A55'); rect(ctx, x + 4, y + 6, 3, 1, '#4E9A55'); rect(ctx, x + 4, y + 4, 1, 2, '#4E9A55'); } break; }
+      case T.CITY: {
         rect(ctx, x, y, TS, TS, SLAB); rect(ctx, x, y + 7, TS, 1, SLABD); rect(ctx, x, y + 15, TS, 1, SLABD); rect(ctx, x + 7, y, 1, 7, SLABD); rect(ctx, x + 15, y + 8, 1, 7, SLABD);
         if (h < 0.16) { rect(ctx, x + 3, y + 9, 10, 6, C.roadd); rect(ctx, x + 4, y + 10, 8, 4, '#A9835F'); trees.push([x, y - 1, 'round', leaf[Math.floor(h * 60) % 3]]); }
         break;
       }
-      default: ground(ctx, x, y, tx, ty, G.grass); if (h < 0.03) trees.push([x, y - 2, 'round', leaf[0]]);
+      default: ground(ctx, x, y, tx, ty, G.grass); if (h < 0.02) trees.push([x, y - 2, 'round', leaf[0]]);
     }
   }
-  const bs = lots(g, W, H);
+  const bs = lots(g, W, H).filter((b) => b.x <= bx && b.x + b.w >= ax && b.y <= by && b.y + b.h >= ay);
+  peaks.sort((a, b) => a[1] - b[1]).forEach((p) => peak(ctx, ...p));
   for (const b of bs) { let street = false; for (let i = 0; i < b.w; i++) if (isPaved(at(b.x + i, b.y + b.h))) street = true; b.floors = town[b.y * W + b.x] > 0.62 ? b.h : 1; building(ctx, b, night, street); }
   for (const [x, y, k] of spots) { const c = ['#E05A4F', '#5B7FD0', '#F7CF4A'][Math.floor(k * 1000) % 3]; disc(ctx, x + 8, y + 7, 7, INK); disc(ctx, x + 8, y + 7, 6, c); rect(ctx, x + 7, y + 1, 2, 12, '#FFF6E3'); rect(ctx, x + 2, y + 6, 12, 2, '#FFF6E3'); }
   trees.sort((a, b) => a[1] - b[1]);
@@ -154,32 +188,7 @@ export function renderTerrain(city, { moment = 'mañana', season = 'verano', xma
   }
   if (xmas) for (const [x, y] of trees) if (hash(x, y, 51) < 0.45) for (const [bx, by, c] of BULBS) px(ctx, x - 2 + bx, y - 8 + by, c);
   if (moment !== 'mañana') for (const b of bs) for (const [i, w] of b.wins.entries()) if (hash(b.x * 7 + i, b.y, 41) < (night ? 0.5 : 0.25)) { rect(ctx, w[0], w[1], w[2], w[3], hash(b.x, i, b.y) < 0.8 ? '#FCE08A' : '#FFC27A'); px(ctx, w[0], w[1], '#FFF6D8'); }
+  drawPaint(ctx, world.paint, TS, ax, ay, bx, by);
+  if (area) ctx.restore();
   return { cv, water, lots: bs };
-}
-
-// Explored mask: tiles within R of any anchor [tx,ty].
-export function exploredMask(city, anchors, R = 9) {
-  const W = city.w, H = city.h, m = new Uint8Array(W * H);
-  for (const [ax, ay] of anchors) {
-    const x0 = Math.max(0, Math.floor(ax - R)), x1 = Math.min(W - 1, Math.ceil(ax + R)), y0 = Math.max(0, Math.floor(ay - R)), y1 = Math.min(H - 1, Math.ceil(ay + R));
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((x + 0.5 - ax) ** 2 + (y + 0.5 - ay) ** 2 <= R * R) m[y * W + x] = 1;
-  }
-  let n = 0; for (let i = 0; i < m.length; i++) n += m[i];
-  return { mask: m, pct: Math.round((100 * n) / m.length) };
-}
-
-export function renderFog(city, mask, night = false) {
-  const W = city.w, H = city.h, [cv, ctx] = canvas(W * TS, H * TS), F = night ? ['#4A4878', '#7E7CB0', '#9A98C8', '#8C8ABC'] : ['#8F86B0', '#D9D0EA', '#F4F0FA', '#E4DDF0'];
-  const un = (x, y) => x < 0 || y < 0 || x >= W || y >= H || !mask[y * W + x], edge = [], inner = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!un(x, y)) continue;
-    const border = !un(x - 1, y) || !un(x + 1, y) || !un(x, y - 1) || !un(x, y + 1) || !un(x - 1, y - 1) || !un(x + 1, y + 1) || !un(x + 1, y - 1) || !un(x - 1, y + 1);
-    (border ? edge : inner).push([x, y]);
-  }
-  const ctr = ([x, y]) => [x * TS + 8 + Math.round((hash(x, y, 1) - 0.5) * 4), y * TS + 8 + Math.round((hash(x, y, 2) - 0.5) * 4)];
-  for (const t of edge) { const [cx, cy] = ctr(t); disc(ctx, cx, cy, 12, F[0]); }
-  for (const t of edge) { const [cx, cy] = ctr(t); disc(ctx, cx, cy, 11, F[1]); }
-  for (const t of edge) { const [cx, cy] = ctr(t); disc(ctx, cx - 1, cy - 1, 9, F[2]); }
-  for (const [x, y] of inner) { rect(ctx, x * TS, y * TS, TS, TS, F[2]); if (hash(x, y, 3) < 0.12) { rect(ctx, x * TS + 3, y * TS + 9, 10, 1, F[3]); rect(ctx, x * TS + 5, y * TS + 10, 6, 1, F[3]); } }
-  return cv;
 }

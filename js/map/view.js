@@ -1,15 +1,16 @@
-// Interactive map: pan, zoom, places with their characters, missions, fog, celebrations.
+// Interactive map: pan, zoom, places with their characters, things, missions, celebrations. The editor
+// (screens/paint.js) plugs in through `painter` and looks closer with `lens`.
 // The canvas has one pixel per drawn pixel (2 CSS px). Zooming out never shrinks the drawing: each
 // level is a map of its own, with tiles of 16, 8, 4 or 2 pixels.
 import { rect, INK } from '../pixel/core.js';
 import { pixelText } from '../pixel/text.js';
 import { charCanvas, isPet } from '../pixel/sprites.js';
 import { drawHeart, drawIcon } from '../pixel/icons.js';
-import { renderTerrain, renderFog, TS } from './render.js';
-import { renderFar, farFog } from './far.js';
-import { landmark, homeMark } from './landmark.js';
+import { renderTerrain, withTrails, TS } from './render.js';
+import { renderFar } from './far.js';
+import { landmark, homeMark, pad } from './landmark.js';
+import { propCanvas, propDef } from '../scene/props.js';
 import { findPath, nearestWalkable } from './path.js';
-import { decode } from './osm.js';
 import { sfx } from '../sound.js';
 
 const TILES = [2, 4, 8, 16], NEAR = 3, PX = 2;
@@ -19,7 +20,7 @@ export class MapView {
     this.el = document.createElement('div');
     this.el.className = 'mapview';
     this.cv = document.createElement('canvas');
-    this.cv.setAttribute('aria-label', 'Mapa de la ciudad');
+    this.cv.setAttribute('aria-label', 'Mapa de tu mundo');
     this.cv.setAttribute('role', 'img');
     this.el.append(this.cv);
     this.ctx = this.cv.getContext('2d');
@@ -29,34 +30,35 @@ export class MapView {
     this.pointers = new Map();
     this._bind();
     this._tick = setInterval(() => { if (document.hidden || !this.el.offsetParent) return; this.frame++; this.draw(); }, 170);
-    this.player = null;
+    this.player = null; this.lens = 1; this.painter = null; this.things = [];
     new ResizeObserver(() => this.resize()).observe(this.el);
   }
 
   // Drawn pixels per pixel of the near map, and whether we are in it.
-  get k() { return TILES[this.zi] / TS; }
+  get k() { return this.lens > 1 ? this.lens : TILES[this.zi] / TS; }
   get near() { return this.zi === NEAR; }
 
   // env: { moment, season, xmas }
   setCity(city, env = {}) {
     const key = JSON.stringify(env);
     if (this.city === city && this.envKey === key) return;
-    if (this.city !== city) { this.player = null; this.fogMask = null; }
-    this.city = city; this.env = env; this.envKey = key; this.grid = decode(city.grid);
+    const other = !this.city || this.city.createdAt !== city.createdAt || this.city.w !== city.w;
+    if (other) { this.player = null; if (city.home) this.cam = [city.home.x * TS + 8, city.home.y * TS + 8]; }
+    this.city = city; this.env = env; this.envKey = key; this.grid = withTrails(city);
     const t = renderTerrain(city, env);
-    this.land = { 3: t.cv }; this.water = t.water; this.fogs = {};
+    this.land = { 3: t.cv }; this.water = t.water;
+    this.setThings(city.things);
     this.draw();
   }
-
-  setFog(mask) { if (this.city) { this.fogMask = mask; this.fogs = {}; this.draw(); } }
+  // The editor changed some tiles (x0, y0, x1, y1).
+  repaint(area) { renderTerrain(this.city, this.env, this.land[3], area); this.land = { 3: this.land[3] }; this.grid = withTrails(this.city); this.draw(); }
   // Each level is drawn the first time it is needed.
   terrainAt(i) { return this.land[i] || (this.land[i] = renderFar(this.city, this.env, TILES[i])); }
-  fogAt(i) { const n = this.env?.moment === 'noche'; return this.fogMask && (this.fogs[i] || (this.fogs[i] = i === NEAR ? renderFog(this.city, this.fogMask, n) : farFog(this.city, this.fogMask, n, TILES[i]))); }
 
   setData({ places = [], missions = [], home = null, walkers = [], pair = true }) {
     this.pair = pair;
     this.places = places; this.missions = missions; this.home = home; this.walkers = walkers;
-    if (!this.player && this.city) this.placePlayer(home ? [home.tx, home.ty] : places[0] ? [places[0].tx, places[0].ty] : [this.city.w / 2 | 0, this.city.h / 2 | 0]);
+    if (!this.player && this.city && !this.painter) this.placePlayer(home ? [home.tx, home.ty] : places[0] ? [places[0].tx, places[0].ty] : [this.city.w / 2 | 0, this.city.h / 2 | 0]);
     if (this.selected && !places.find((p) => p.id === this.selected)) this.selected = null;
     this.draw();
   }
@@ -117,20 +119,23 @@ export class MapView {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.env?.moment === 'noche' ? '#9A98C8' : '#F4F0FA'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
     if (!this.city) return;
-    const s = this.k, fog = this.fogAt(this.zi);
-    ctx.setTransform(1, 0, 0, 1, Math.round(this.w / 2 - this.cam[0] * s), Math.round(this.h / 2 - this.cam[1] * s));
+    const s = this.k, z = this.lens;
+    ctx.setTransform(z, 0, 0, z, Math.round(this.w / 2 - this.cam[0] * s), Math.round(this.h / 2 - this.cam[1] * s));
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.terrainAt(this.zi), 0, 0);
-    if (fog) ctx.drawImage(fog, 0, 0);
     const f = this.frame, bob = Math.floor(f / 3) % 2;
-    if (!this.near) { this.drawFar(ctx, bob); ctx.setTransform(1, 0, 0, 1, 0, 0); if (this.picking) this.drawCrosshair(ctx); return; }
-    this.drawWater(ctx, f);
-    const items = [];
-    if (this.home && !this.places.some((p) => Math.abs(p.tx - this.home.tx) < 2 && Math.abs(p.ty - this.home.ty) < 2)) items.push({ y: this.home.ty * TS + 6, draw: () => this.drawHome(ctx, bob) });
-    for (const p of this.places) items.push({ y: p.ty * TS + 14, draw: () => this.drawPlace(ctx, p) });
-    for (const w of this.walkersAt()) items.push({ y: w.y, draw: () => this.drawWalker(ctx, w) });
-    items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
-    for (const m of this.missions) this.drawMission(ctx, m, bob);
+    if (!this.near) { if (!this.painter) this.drawFar(ctx, bob); this.painter?.overlay?.(ctx, s); ctx.setTransform(1, 0, 0, 1, 0, 0); if (this.picking) this.drawCrosshair(ctx); return; }
+    if (!this.painter) this.drawWater(ctx, f);
+    const items = [], hw = this.w / 2 / s + 48, hh = this.h / 2 / s + 70, seen = (o) => Math.abs(o.tx * TS - this.cam[0]) < hw && Math.abs(o.ty * TS - this.cam[1]) < hh, shown = this.places.filter((p) => p.id !== this.moving && !(p.home && this.moving === 'casa') && seen(p));
+    if (this.painter?.faint) ctx.globalAlpha = 0.3;     // painting the ground: what stands on it lets it show
+    for (const p of shown) { const q = !this.atHome(p) && pad(p.venue); if (q) ctx.drawImage(q, p.tx * TS + 8 - (q.width >> 1), p.ty * TS - 8); }
+    for (const o of this.things) if (seen(o)) items.push({ y: o.ty * TS + 13, draw: () => this.drawThing(ctx, o) });
+    if (this.home && this.moving !== 'casa' && !this.places.some((p) => this.atHome(p))) items.push({ y: this.home.ty * TS + 6, draw: () => this.drawHome(ctx, bob) });
+    for (const p of shown) items.push({ y: p.ty * TS + 14, draw: () => this.drawPlace(ctx, p) });
+    if (!this.painter && !this.picking) for (const w of this.walkersAt()) items.push({ y: w.y, draw: () => this.drawWalker(ctx, w) });
+    items.sort((a, b) => a.y - b.y).forEach((it) => it.draw()); ctx.globalAlpha = 1;
+    if (!this.painter) for (const m of this.missions) if (seen(m)) this.drawMission(ctx, m, bob);
+    this.painter?.overlay?.(ctx, 1);
     this.drawFx(ctx);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (this.picking) this.drawCrosshair(ctx);
@@ -158,9 +163,16 @@ export class MapView {
     }
   }
 
+  atHome(p) { return !!p.home; }
+  setThings(things) { this.things = Object.entries(things || {}).filter(([, id]) => id && propDef(id)).map(([k, id]) => { const [tx, ty] = k.split('_').map(Number); return { tx, ty, id }; }); }
+  destroy() { clearInterval(this._tick); }
+  drawThing(ctx, o) {
+    const cv = propCanvas(o.id, null, { moment: this.env?.moment || 'mañana', f: Math.floor(this.frame / 3) }); if (!cv) return;
+    const x = o.tx * TS + 8 - (cv.width >> 1), y = o.ty * TS + 14 - cv.height; ctx.fillStyle = 'rgba(42,31,45,.18)'; ctx.fillRect(x + 3, y + cv.height - 2, cv.width - 6, 3); ctx.drawImage(cv, x, y);
+  }
   drawPlace(ctx, p) {
     const cx = p.tx * TS + TS / 2, cy = p.ty * TS + TS / 2;
-    const sel = this.selected === p.id, atHome = !!this.home && Math.abs(p.tx - this.home.tx) < 2 && Math.abs(p.ty - this.home.ty) < 2, lm = atHome ? homeMark(this.env?.moment !== 'mañana') : landmark(p.venue, p.type), base = cy - 2, here = this.playerNear(cx, cy + 12);
+    const sel = this.selected === p.id, lm = this.atHome(p) ? homeMark(this.env?.moment !== 'mañana') : landmark(p.kind, p.venue, p.type, p.id), base = cy - 2, here = this.playerNear(cx, cy + 12);
     if (sel) { ctx.fillStyle = 'rgba(247,207,74,.55)'; ctx.fillRect(cx - 26, cy - 6, 52, 22); ctx.fillRect(cx - 24, cy + 16, 48, 2); ctx.fillRect(cx - 24, cy - 8, 48, 2); }
     ctx.fillStyle = 'rgba(42,31,45,.2)'; ctx.fillRect(cx - lm.width / 2 + 3, base - 1, lm.width - 6, 3);
     ctx.drawImage(lm, Math.round(cx - lm.width / 2), base - lm.height + 1);
@@ -170,6 +182,7 @@ export class MapView {
       ctx.fillStyle = 'rgba(42,31,45,.25)'; ctx.fillRect(x - 6, y, 12, 2);
       ctx.drawImage(charCanvas(look, { bob: Math.floor(k / 5) % 2 || undefined, eyes: hop ? 'happy' : k % 31 < 1 ? 'closed' : 'open', ...(hop ? { act: 'cheer' } : {}) }), x - 12, y - 30 - up);
     });
+    if (this.painter || p.count < 2) return;        // the counter only when there is something to count
     const bx = Math.round(cx - 11), by = base - lm.height - 11;
     rect(ctx, bx + 1, by, 21, 12, '#2A1F2D'); rect(ctx, bx, by + 1, 23, 10, '#2A1F2D'); rect(ctx, bx + 1, by + 1, 21, 10, '#FFF6E3');
     drawHeart(ctx, bx + 2, by + 2);
@@ -242,7 +255,8 @@ export class MapView {
   }
 
   drawCrosshair(ctx) {
-    const x = Math.round(this.w / 2), y = Math.round(this.h / 2);
+    const x = Math.round(this.w / 2), y = Math.round(this.h / 2), g = this.ghost;
+    if (g && this.near) { ctx.globalAlpha = 0.85; ctx.drawImage(g, x - (g.width >> 1), y - g.height); ctx.globalAlpha = 1; }
     for (const [a, b, c, d] of [[-11, -2, 8, 3], [4, -2, 8, 3], [-1, -12, 3, 8], [-1, 3, 3, 8]]) rect(ctx, x + a, y + b, c, d, INK);
     for (const [a, b, c, d] of [[-10, -1, 6, 1], [5, -1, 6, 1], [0, -11, 1, 6], [0, 4, 1, 6]]) rect(ctx, x + a, y + b, c, d, '#F7CF4A');
     rect(ctx, x, y - 1, 1, 1, INK);
@@ -292,6 +306,7 @@ export class MapView {
     cv.addEventListener('pointerdown', (e) => {
       cv.setPointerCapture(e.pointerId);
       const q = at(e); this.pointers.set(e.pointerId, q);
+      if (this.painter) { if (this.pointers.size === 1) this.painter.down(this.toWorld(q[0], q[1])); else this.painter.cancel(); }
       if (this.pointers.size === 1) { start = [q[0], q[1], this.cam[0], this.cam[1]]; moved = false; }
       if (this.pointers.size === 2) { const [a, b] = [...this.pointers.values()]; pinch0 = [Math.hypot(a[0] - b[0], a[1] - b[1]), this.zi]; }
     });
@@ -300,10 +315,11 @@ export class MapView {
       const q = at(e); this.pointers.set(e.pointerId, q);
       if (this.pointers.size === 2 && pinch0) {
         const [a, b] = [...this.pointers.values()], dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        const steps = Math.round(Math.log2(dist / pinch0[0]));
-        this.setZoom(pinch0[1] + steps, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+        const steps = Math.round(Math.log2(dist / pinch0[0])), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (this.painter) { if (pinch0[2]) { this.cam = [this.cam[0] - (mid[0] - pinch0[2][0]) / this.k, this.cam[1] - (mid[1] - pinch0[2][1]) / this.k]; this.clamp(); this.draw(); } pinch0[2] = mid; } else this.setZoom(pinch0[1] + steps, mid);
         moved = true; return;
       }
+      if (this.painter && !this.painter.pan) { if (this.pointers.size === 1) this.painter.move(this.toWorld(q[0], q[1])); return; }
       if (!start) return;
       const dx = q[0] - start[0], dy = q[1] - start[1];
       if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
@@ -314,6 +330,7 @@ export class MapView {
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) pinch0 = null;
       if (this.pointers.size === 0) {
+        if (this.painter) { this.painter.up(); start = null; return; }
         if (!moved && start && !this.picking) {
           const q = at(e), p = this.hit(q[0], q[1]);
           this.selected = p && !p.mission ? p.id : null;
@@ -331,7 +348,7 @@ export class MapView {
     };
     cv.addEventListener('pointerup', end);
     cv.addEventListener('pointercancel', end);
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); this.setZoom(this.zi + (e.deltaY < 0 ? 1 : -1), at(e)); }, { passive: false });
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); if (this.painter) { this.painter.zoom?.(e.deltaY < 0 ? 1 : -1); return; } this.setZoom(this.zi + (e.deltaY < 0 ? 1 : -1), at(e)); }, { passive: false });
   }
 
   destroy() { clearInterval(this._tick); }

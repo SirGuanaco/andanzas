@@ -30,7 +30,7 @@ export function openHouse() {
         tile('casa', 'Decorar', () => decorate(out)),
         tile('taller', 'Taller', openStudio),
         tile('sellos', 'Sellos', () => nav.openAlbum(), `${got}/${st.length}`),
-        tile('mundo', 'Mundo', () => nav.openWorld()),
+        tile('mundo', 'Mundo', () => nav.openPaint()),
         tile('dado', store.us('¿Qué hacemos?', '¿Qué hago?'), () => nav.openRoulette()),
         tile('diario', store.today().slice(0, 4), () => nav.openRecap()))];
     },

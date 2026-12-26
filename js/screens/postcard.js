@@ -29,7 +29,7 @@ export async function postcard(p) {
   frame(c, 12, 10, 176, 128, INK); c.drawImage(sceneCanvas(store.sceneOf(p)), 12, 10);
   if (textWidth(p.title, 'cartel') <= 140) pixelText(c, p.title, 12, 163, 'cartel', INK);
   else { const l = wrap(p.title, 'fuerte', 140); if (l.length > 2) l[1] = fit(l.slice(1).join(' '), 'fuerte', 140); (l.length > 1 ? l.slice(0, 2) : l).forEach((t, i) => pixelText(c, fit(t, 'fuerte', 140), 12, (l.length > 1 ? 154 : 159) + i * 12, 'fuerte', INK)); }
-  const when = fmtDate(p.date), where = place && !p.title.includes(place.name) ? fit(place.name, 'mini', 142 - textWidth(` · ${when}`, 'mini')) + ' · ' : '';
+  const when = fmtDate(p.date), where = place?.name && !p.title.includes(place.name) ? fit(place.name, 'mini', 142 - textWidth(` · ${when}`, 'mini')) + ' · ' : '';
   pixelText(c, where + when, 12, 178, 'mini', SOFT);
   pixelText(c, fit(store.couplePeople().map((q) => q.name).join(' y '), 'fuerte', 142), 12, 190, 'fuerte', INK);
   // Stamp.

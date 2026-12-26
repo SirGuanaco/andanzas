@@ -22,6 +22,10 @@ const ICONS = {
   cultura: [['............', '.....KK.....', '...KKWWKK...', '.KKWWWWWWKK.', 'KKKKKKKKKKKK', '.KWKWKKWKWK.', '.KWKWKKWKWK.', '.KWKWKKWKWK.', '.KWKWKKWKWK.', 'KKKKKKKKKKKK', 'KWWWWWWWWWWK', 'KKKKKKKKKKKK'], { W: '#F6E8CF' }],
   fiesta: [['.....R..Y...', '..Y......N..', '....KK..R...', '....KYK.....', '...KYYNK..Y.', '...KNYYYK...', '..KYYNYYYK..', '..KYYYYNK...', '.KNYYYKK....', '.KYYKK......', 'KYKK........', 'KK..........'], {}],
   compras: [['............', '....KKKK....', '...K....K...', '...K....K...', '.KKKKKKKKKK.', '.KNNNNNNNNK.', '.KNLNNNNNNK.', '.KNLNNNNNNK.', '.KNNNNNNNNK.', '.KNNNNNNNNK.', '.KKKKKKKKKK.', '............'], {}],
+  juego: [['............', '............', '..KKKKKKKK..', '.KMMMMMMMMK.', 'KMMKMMMMRMMK', 'KMKKKMMYMMMK', 'KMMKMMMMMMMK', 'KMMMMKKMMMMK', 'KMMMK..KMMMK', '.KKK....KKK.', '............', '............'], {}],
+  crear: [['............', '..KKKKKK....', '.KTTTTTTK.KK', 'KTRRTTYYTKBK', 'KTRRTTYYTTK.', 'KTTTTTTTTTTK', 'KTGGTTTKKTTK', 'KTGGTTK..KTK', '.KTTTTTKKTTK', '..KKTTTTTTK.', '....KKKKKK..', '............'], { T: '#D9A45E', B: '#8A5A3C' }],
+  relax: [['............', '.....KK.....', '....KNNK....', '.KK.KNNK.KK.', 'KNNKNLLNKNNK', 'KNLNNLLNNLNK', '.KNLNLLNLNK.', '..KNNNNNNK..', '.KKKKKKKKKK.', 'KBBBBBBBBBBK', '.KKKKKKKKKK.', '............'], { B: '#4FB8E8' }],
+  pincel: [['.........KKK', '........KYYK', '.......KYYK.', '......KYYK..', '.....KYYK...', '....KMMK....', '...KMMK.....', '..KRRK......', '.KRRRK......', 'KRRRK.......', 'KRKK........', 'KK..........'], { Y: '#D9A45E' }],
   taller: [['.........KK.', '........KRRK', '.......KRRRK', '......KYYRK.', '.....KYYYK..', '....KYYYK...', '...KYYYK....', '..KYYYK.....', '.KWYYK......', '.KWWK.......', 'KKKK........', 'KK..........'], { W: '#F6E8CF' }],
   sellos: [['.K.KK.KK.K..', 'KLKLLKLLKLK.', '.KRRRRRRRK..', 'KLRRNRNRRLK.', 'KLRNNNNNRLK.', '.KRNNNNNRK..', 'KLRRNNNRRLK.', 'KLRRRNRRRLK.', '.KRRRRRRRK..', 'KLKLLKLLKLK.', '.K.KK.KK.K..', '............'], { R: '#5B7FD0', N: '#FFF6E3' }],
   mundo: [['....KKKK....', '..KKBGGBKK..', '.KBBGGGBBBK.', '.KBGGGGBGBK.', 'KBBGGGBBGGBK', 'KBBBGBBBGGGK', 'KBBBGGBBBGBK', 'KBBGGGGBBBBK', '.KBGGGBBBBK.', '.KBBGGBBBBK.', '..KKGBBBKK..', '....KKKK....'], { B: '#4FB8E8' }],
@@ -53,6 +57,7 @@ export const TYPES = [
   ['cena', 'Comer'], ['cafe', 'Café'], ['copas', 'Copas'], ['cine', 'Cine'],
   ['cultura', 'Cultura'], ['naturaleza', 'Aire libre'], ['viaje', 'Viaje'], ['musica', 'Música'],
   ['fiesta', 'Fiesta'], ['casa', 'En casa'], ['deporte', 'Deporte'], ['compras', 'Compras'],
+  ['juego', 'Juegos'], ['crear', 'Crear'], ['relax', 'Relax'],
 ];
 export const typeName = (k) => (TYPES.find((t) => t[0] === k) || [k, k])[1];
 

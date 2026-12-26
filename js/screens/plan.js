@@ -28,9 +28,9 @@ export function openPlan(id) {
           h('div.facts',
             h('span.chip', null, icon(p.type), typeName(p.type)),
             h('span.chip', null, fmtDate(p.date, { year: !!p.date && p.date.slice(0, 4) !== store.today().slice(0, 4) }) + (p.date ? ' · ' + momentName(p.moment).toLowerCase() : ''))),
-          place ? h('button.item.panel', { type: 'button', onClick: () => { closeAllSheets(); setTimeout(async () => { if (!(await nav.map.focusPlace(place.id))) nav.openWorld(place.id); }, 200); } },
+          place ? h('button.item.panel', { type: 'button', onClick: () => { closeAllSheets(); setTimeout(() => nav.map.focusPlace(place.id), 200); } },
             icon('mapa'),
-            h('div.grow', h('div.t', null, place.name), h('div.s', null, place.address || '')),
+            h('div.grow', h('div.t', null, place.name || (store.isHome(place) ? 'Casa' : 'En el mapa')), place.address ? h('div.s', null, place.address) : null),
             h('span', { 'aria-hidden': 'true' }, '→')) : null,
           done ? h('div.opinions', store.couplePeople().map((c) => opinion(c, p))) : null,
           others.length ? h('div.castrow', others.map((x) => h('button.who', { type: 'button', onClick: () => nav.openPerson(x.id) }, sprite(x.look), x.name))) : null,
@@ -79,7 +79,7 @@ export function openPlan(id) {
 
 export function openPlace(placeId) {
   const sheet = openSheet({
-    title: store.get().places[placeId]?.name || 'Sitio',
+    title: store.placeName(store.get().places[placeId]) || 'Sitio',
     render: () => {
       const list = store.memories().filter((p) => p.placeId === placeId);
       const pl = store.get().places[placeId];

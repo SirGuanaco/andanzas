@@ -1,23 +1,25 @@
 // Offline support. The whole app is kept on the phone and served from there, so it opens at once and without
 // a connection. RAISE THE VERSION ON EVERY PUBLISH: that is what makes phones fetch the new files.
-// Map APIs and Firestore are never kept here (Firestore has its own offline copy).
-const CACHE = 'andanzas-v8';
+// Firestore is never kept here (it has its own offline copy).
+const CACHE = 'andanzas-v9';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'fonts/andanza-400.ttf', 'fonts/andanza-700.ttf',
   'fonts/cartel-700.ttf', 'fonts/etiqueta-400.ttf', 'icons/a.png', 'icons/fab.png', 'icons/icon-192.png',
-  'icons/icon-512.png', 'icons/logo.png', 'js/album.js', 'js/audio/band.js', 'js/audio/instruments.js', 'js/audio/songs.js', 'js/audio/worker.js', 'js/clean.js', 'js/cloud.js', 'js/firebase-config.js',
-  'js/main.js', 'js/map/demo.js', 'js/map/far.js', 'js/map/landmark.js', 'js/map/osm.js', 'js/map/path.js',
-  'js/map/render.js', 'js/map/view.js', 'js/nav.js', 'js/pixel/art.js', 'js/pixel/core.js', 'js/pixel/crowd.js',
-  'js/pixel/icons.js', 'js/pixel/items.js', 'js/pixel/paint.js', 'js/pixel/qr.js', 'js/pixel/sprites.js',
-  'js/pixel/text.js', 'js/scale.js', 'js/scene/backdrops.js', 'js/scene/dressing.js', 'js/scene/lazy.js',
-  'js/scene/outdoors.js', 'js/scene/props.js', 'js/scene/sky.js', 'js/scene/stage.js', 'js/scene/strip.js',
+  'icons/icon-512.png', 'icons/logo.png', 'js/album.js', 'js/audio/band.js', 'js/audio/instruments.js',
+  'js/audio/songs.js', 'js/audio/worker.js', 'js/clean.js', 'js/cloud.js', 'js/firebase-config.js', 'js/main.js',
+  'js/map/build.js', 'js/map/far.js', 'js/map/landmark.js', 'js/map/path.js', 'js/map/render.js',
+  'js/map/spots.js', 'js/map/tiles.js', 'js/map/view.js', 'js/nav.js', 'js/pixel/art.js', 'js/pixel/core.js',
+  'js/pixel/crowd.js', 'js/pixel/icons.js', 'js/pixel/items.js', 'js/pixel/paint.js', 'js/pixel/palette.js',
+  'js/pixel/qr.js', 'js/pixel/sprites.js', 'js/pixel/text.js', 'js/plans/catalog.js', 'js/plans/match.js',
+  'js/scale.js', 'js/scene/backdrops.js', 'js/scene/dressing.js', 'js/scene/lazy.js', 'js/scene/outdoors.js',
+  'js/scene/props-more.js', 'js/scene/props.js', 'js/scene/sky.js', 'js/scene/stage.js', 'js/scene/strip.js',
   'js/scene/terrain.js', 'js/scene/venues.js', 'js/scene/view.js', 'js/screens/add.js', 'js/screens/album.js',
   'js/screens/diary.js', 'js/screens/gang.js', 'js/screens/house.js', 'js/screens/legal.js', 'js/screens/map.js',
-  'js/screens/missions.js', 'js/screens/music.js', 'js/screens/onboarding.js', 'js/screens/photos.js', 'js/screens/plan.js',
-  'js/screens/postcard.js', 'js/screens/recap.js', 'js/screens/roulette.js', 'js/screens/settings.js',
-  'js/screens/share-app.js', 'js/screens/worlds.js', 'js/share.js', 'js/sound.js', 'js/store.js', 'js/studio/crop.js',
-  'js/studio/draw.js', 'js/studio/pixelate.js', 'js/studio/room.js', 'js/studio/studio.js', 'js/ui.js',
-  'js/world/land.js', 'js/world/world.js',
+  'js/screens/missions.js', 'js/screens/music.js', 'js/screens/onboarding.js', 'js/screens/paint.js',
+  'js/screens/photos.js', 'js/screens/plan.js', 'js/screens/postcard.js', 'js/screens/recap.js',
+  'js/screens/roulette.js', 'js/screens/settings.js', 'js/screens/share-app.js', 'js/screens/world.js',
+  'js/screens/worlds.js', 'js/share.js', 'js/sound.js', 'js/store.js', 'js/studio/crop.js', 'js/studio/draw.js',
+  'js/studio/pixelate.js', 'js/studio/room.js', 'js/studio/studio.js', 'js/ui.js',
 ];
 
 // Same version as in js/cloud.js.

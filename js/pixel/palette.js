@@ -1,0 +1,2 @@
+// The game's colours. Hand-painted maps store their position here: add new ones at the end only.
+export const GAME_PAL = ['#2A1F2D', '#4A3B4C', '#8E8AA0', '#C9C2D8', '#FFFFFF', '#FFF6E3', '#F3D9A8', '#D9A45E', '#B57B4E', '#8A5A3C', '#5E3A2A', '#F6CFB4', '#D99A78', '#7A2A2A', '#B8443D', '#E05A4F', '#F27BA0', '#F9C0D0', '#F09A4A', '#F7CF4A', '#FBE79A', '#A6DB82', '#6BB05A', '#3E8E57', '#23583F', '#3FA39A', '#8CDCCB', '#BDE6FA', '#4FB8E8', '#5B7FD0', '#3A4A8A', '#8E6CC8', '#C9A8E8'];

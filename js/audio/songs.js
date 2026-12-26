@@ -156,14 +156,14 @@ export const SONGS = {
 const by = (o) => Object.fromEntries(Object.entries(o).flatMap(([t, l]) => l.split(' ').map((v) => [v, t])));
 const VENUE = by({
   mesa: 'restaurante italiano japones chino mexicano indio burger tapas arroceria asador cocinar mercado',
-  cafe: 'cafe brunch pasteleria heladeria te biblioteca tienda',
+  cafe: 'cafe brunch pasteleria heladeria te biblioteca tienda libreria floristeria ceramica pintura manualidades peluqueria estudio super',
   copas: 'bar cocteleria vinoteca terraza jazz billar hotel',
-  fiesta: 'discoteca karaoke concierto festival arcade cumple boda feria bolera',
-  campo: 'picnic parque bosque camping mirador campo montana bici',
-  mar: 'playa lago puerto piscina acuario',
-  cultura: 'cine teatro museo ciencias castillo',
-  viaje: 'ciudad plaza aeropuerto estacion carretera desierto',
-  nieve: 'nieve navidad', deporte: 'estadio gimnasio tenis', casa: 'salon juegos',
+  fiesta: 'discoteca karaoke concierto festival arcade cumple boda feria bolera baile',
+  campo: 'picnic parque bosque camping mirador campo montana bici huerto zoo caballos perros golf',
+  mar: 'playa lago puerto piscina acuario surf spa bano',
+  cultura: 'cine teatro museo ciencias castillo escape iglesia',
+  viaje: 'ciudad plaza aeropuerto estacion carretera desierto globo barco',
+  nieve: 'nieve navidad esqui hielo', noche: 'estrellas dormitorio', deporte: 'estadio gimnasio tenis karts escalada videojuegos', casa: 'salon juegos yoga mudanza',
 });
 const LAND = by({ viaje: 'calle plaza desierto metro', campo: 'jardin parque bosque montana mirador campo', mar: 'playa lago puerto piscina', nieve: 'nieve', copas: 'terraza', fiesta: 'festival feria', deporte: 'estadio', cultura: 'castillo' });
 // The tune of a scene. A landscape you chose yourself counts more than the room it came from.

@@ -1,32 +1,18 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><title>Prueba de mapa</title>
-<style>body{background:#222;margin:0;color:#fff;font-family:sans-serif}canvas{image-rendering:pixelated;display:block}</style></head>
-<body><p id="st">…</p><div id="out"></div>
-<script type="module">
-import { demoCity } from '../js/map/demo.js';
-import { fetchOverpass, rasterize, makeFrame } from '../js/map/osm.js';
-import { renderTerrain, exploredMask, renderFog } from '../js/map/render.js';
-const q = new URLSearchParams(location.search);
-const st = document.getElementById('st');
-let city;
-if (q.get('lat')) {
-  const t0 = performance.now();
-  const f = makeFrame(+q.get('lat'), +q.get('lon'));
-  const cache = await caches.open('dev-osm'), key = '/osm/' + q.get('lat') + ',' + q.get('lon');
-  let hit = await cache.match(key), els;
-  if (hit) els = await hit.json(); else { els = await fetchOverpass(f, (m) => st.textContent = m); await cache.put(key, new Response(JSON.stringify(els))); }
-  city = { name: 'prueba', lat: f.lat, lon: f.lon, w: f.w, h: f.h, ...rasterize(f, els) };
-  st.textContent = 'OSM listo en ' + Math.round(performance.now() - t0) + ' ms';
-} else city = demoCity();
-window.city = city;
-const t1 = performance.now();
-const terr = renderTerrain(city);
-const { mask, pct } = exploredMask(city, [[city.w / 2, city.h / 2], [20, 30]], 14);
-const fog = renderFog(city, mask);
-st.textContent += ' · render ' + Math.round(performance.now() - t1) + ' ms · explorado ' + pct + '%';
-const s = +(q.get('s') || 0.5);
-const c = document.createElement('canvas'); c.width = terr.width * s; c.height = terr.height * s;
-const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
-ctx.drawImage(terr, 0, 0, c.width, c.height); if (!q.get('nofog')) ctx.drawImage(fog, 0, 0, c.width, c.height);
-document.getElementById('out').append(c);
+<html lang="es"><head><meta charset="utf-8"><title>Mundos</title>
+<style>body{background:#2A1F2D;margin:6px;color:#fff;font:12px sans-serif;display:flex;flex-wrap:wrap;gap:8px}canvas{image-rendering:pixelated;display:block}</style></head>
+<body><script type="module">
+// ?ts=2|4|8|16 &seed= &base= &m=
+import { BASES, buildWorld } from '../js/map/build.js';
+import { renderTerrain } from '../js/map/render.js';
+import { renderFar } from '../js/map/far.js';
+import { findSpot, trails } from '../js/map/spots.js';
+import { decode } from '../js/map/tiles.js';
+const q = new URLSearchParams(location.search), ts = +(q.get('ts') || 2), t0 = performance.now();
+for (const [id] of BASES) { if (q.get('base') && q.get('base') !== id) continue;
+  const w = buildWorld(id, +(q.get('seed') || 1)), g = decode(w.grid), taken = [];
+  for (const v of ['playa', 'montana', 'nieve', 'bosque', 'lago', 'parque', 'cafe', 'cine', 'restaurante', 'desierto', 'campo', 'museo', 'bar', 'castillo']) taken.push(findSpot(g, w.w, w.h, v, v + 1, w.home, taken));
+  w.trails = trails(g, w.w, w.h, w.home, taken);
+  const env = { moment: q.get('m') || 'mañana', season: q.get('s') || 'verano' }, cv = ts === 16 ? renderTerrain(w, env).cv : renderFar(w, env, ts); document.body.append(cv); }
+document.title = Math.round(performance.now() - t0) + ' ms';
 </script></body></html>

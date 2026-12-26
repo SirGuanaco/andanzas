@@ -2,8 +2,8 @@
 // for your house.
 import * as store from './store.js';
 import { VENUES } from './scene/venues.js';
-import { makeFrame, toTile, inFrame } from './map/osm.js';
-import { exploredMask, seasonOf } from './map/render.js';
+import { seasonOf } from './map/render.js';
+import { kindOf } from './plans/catalog.js';
 
 const type = (k) => (c) => c.type[k] || 0;
 // id, name, goal, how to count, object you get
@@ -30,10 +30,10 @@ const LIST = [
   ['sitios10', 'Diez sitios', 10, (c) => c.places, 'bici'],
   ['sitios25', 'Callejeros', 25, (c) => c.places, 'coche'],
   ['fijos', 'Lo de siempre', 5, (c) => c.top, 'billar'],
-  ['niebla', 'Sin niebla', 25, (c) => c.pct, 'farola'],
-  ['pueblos', 'Tres ciudades', 3, (c) => c.towns, 'maletas'],
-  ['pueblos10', 'Diez ciudades', 10, (c) => c.towns, 'velero'],
-  ['pais', 'Otro país', 2, (c) => c.countries, 'palmera'],
+  ['pincel', 'Paisajistas', 10, (c) => c.decor, 'farola'],
+  ['k10', 'Diez distintos', 10, (c) => c.kinds, 'maletas'],
+  ['k30', 'Treinta distintos', 30, (c) => c.kinds, 'velero'],
+  ['k60', 'Sesenta distintos', 60, (c) => c.kinds, 'palmera'],
   ['noche', 'Búhos', 5, (c) => c.night, 'arana'],
   ['pronto', 'Gallos', 5, (c) => c.morning, 'girasol'],
   ['lluvia', 'Bajo la lluvia', 1, (c) => c.rain, 'sombrilla'],
@@ -59,7 +59,7 @@ const LIST = [
 function count() {
   const s = store.get(), m = store.memories(), lat = s.city?.lat ?? 40;
   const c = { n: m.length, type: {}, night: 0, morning: 0, rain: 0, snow: 0, xmas: 0, table: 0, missions: 0, both: 0, anniversary: 0 };
-  const by = {}, seasons = new Set(), kitchens = new Set(), towns = new Set(), countries = new Set(), since = s.couple?.since || '';
+  const by = {}, seasons = new Set(), kitchens = new Set(), kinds = new Set(), since = s.couple?.since || '';
   for (const p of m) {
     c.type[p.type] = (c.type[p.type] || 0) + 1; by[p.placeId] = (by[p.placeId] || 0) + 1;
     if (p.moment === 'noche') c.night++; if (p.moment === 'mañana') c.morning++; if (p.weather === 'lluvia') c.rain++; if (p.weather === 'nieve') c.snow++;
@@ -69,20 +69,12 @@ function count() {
     const r = Object.values(p.ratings || {}); if (r.length === (s.solo ? 1 : 2) && r.every((x) => x === 5)) c.both++;
     if (since && md === since.slice(5) && p.date.slice(0, 4) > since.slice(0, 4)) c.anniversary++;
     const pl = s.places[p.placeId], v = p.venue || pl?.venue; if (v && VENUES[v]?.type === 'cena') kitchens.add(v);
-    if (pl?.town) towns.add(pl.town); if (pl?.country) countries.add(pl.country);
+    kinds.add(kindOf(p)?.id || p.title);
   }
-  c.places = Object.keys(by).length; c.top = Math.max(0, ...Object.values(by)); c.seasons = seasons.size; c.kitchens = kitchens.size; c.towns = towns.size; c.countries = countries.size;
-  c.gang = store.gang().length; c.pets = store.pets().length; c.photos = Object.keys(s.photos).length; c.made = Object.keys(s.stuff).length; c.days = store.daysTogether() || 0; c.pct = explored(s, by);
+  c.places = Object.keys(by).length; c.top = Math.max(0, ...Object.values(by)); c.seasons = seasons.size; c.kitchens = kitchens.size; c.kinds = kinds.size;
+  c.gang = store.gang().length; c.pets = store.pets().length; c.photos = Object.keys(s.photos).length; c.made = Object.keys(s.stuff).length; c.days = store.daysTogether() || 0; c.decor = Object.keys(s.world?.things || {}).length + Object.keys(store.painted()).length;
   return c;
 }
-function explored(s, by) {
-  if (!s.city) return 0;
-  const f = makeFrame(s.city.lat, s.city.lon), a = [];
-  for (const id of Object.keys(by)) { const p = s.places[id]; if (p && inFrame(f, p.lat, p.lon)) { const [x, y] = toTile(f, p.lat, p.lon); a.push([x, y]); } }
-  if (s.home && inFrame(f, s.home.lat, s.home.lon)) a.push(toTile(f, s.home.lat, s.home.lon));
-  return exploredMask(s.city, a, 9).pct;
-}
-
 const nameOf = (id, name) => (id === 'acuerdo' ? store.us(name, 'Favoritos') : name);
 export function stamps() {
   const c = count();

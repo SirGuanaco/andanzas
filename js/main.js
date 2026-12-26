@@ -13,12 +13,12 @@ import { openHouse } from './screens/house.js';
 import { openAlbum, celebrateStamps } from './screens/album.js';
 import { openRoulette } from './screens/roulette.js';
 import { openRecap } from './screens/recap.js';
-import { openWorld } from './world/world.js';
-import { buildCityMap, MAP_V } from './map/osm.js';
+import { openWorld, newWorld } from './screens/world.js';
+import { openPaint } from './screens/paint.js';
 import { momentNow } from './map/render.js';
 import * as cloud from './cloud.js';
 import { firebaseConfig } from './firebase-config.js';
-import { welcome, whoAreYou, lobby, chooseCity, loadingScreen } from './screens/onboarding.js';
+import { welcome, whoAreYou, lobby, loadingScreen } from './screens/onboarding.js';
 import { chooseWorld, otherOf } from './screens/worlds.js';
 
 const TABS = [['mapa', 'Mapa', 'mapa'], ['diario', 'Diario', 'diario'], null, ['pandilla', 'Pandilla', 'pandilla'], ['misiones', 'Misiones', 'mision']];
@@ -100,26 +100,19 @@ function onIncoming(l) {
 }
 
 Object.assign(nav, {
-  refresh: () => renderOther(), go, addPlan: openAddPlan, openPlan, openPerson, editPerson, openPlace, openSettings, openHouse, openAlbum, openRoulette, openRecap, openWorld,
+  refresh: () => renderOther(), go, addPlan: openAddPlan, openPlan, openPerson, editPerson, openPlace, openSettings, openHouse, openAlbum, openRoulette, openRecap, openWorld, openPaint,
   andanzas: () => andanzas, openWorlds: () => openWorlds(), isNew, busy: () => choosing, news: () => incoming.length + andanzas.filter((a) => isNew(a.id)).length,
 });
 Object.defineProperty(nav, 'map', { get: () => mapS });
 
 store.subscribe(() => {
-  if (!store.get().couple || !store.get().city) return;
+  if (!store.get().couple || !store.get().world) return;
   if (!mapS) return;
   mapS.update();
   renderOther();
   renderTabbar();
   later();
 });
-
-// Maps drawn with older rules are drawn again once, quietly.
-async function redraw() {
-  const c = store.get().city;
-  if (c?.source !== 'osm' || (c.v || 1) >= MAP_V || !navigator.onLine) return;
-  try { const n = await buildCityMap(c.name, c.lat, c.lon); if (store.get().city === c) store.redrawCity(n); } catch { /* next time */ }
-}
 
 function fatal(title, retry = true) {
   app().replaceChildren(h('div.loading', h('h2', null, title), retry ? h('button.btn.yes', { type: 'button', onClick: () => location.reload() }, 'Reintentar') : null));
@@ -175,16 +168,17 @@ async function open(aid) {
   await conn.loaded;
   loader.remove();
   let fresh = false;
-  if (!store.get().city) {
-    const city = await chooseCity({ cancelIf: () => !!store.get().city });
-    if (city && !store.get().city) store.setCity(city, andanzas.find((a) => a.city?.createdAt === city.createdAt)?.home);
+  // A new world, or one from the times of the real map: it gets its own land, and the memories find their place.
+  if (!store.get().world) {
+    const w = await newWorld({ cancelIf: () => !!store.get().world });
+    if (w && !store.get().world) store.createWorld(w);
     fresh = true;
   }
+  store.settle();
   boot();
-  redraw();
   cloud.watchIncoming(onIncoming);
   if (invited) openWorlds((o) => lobby({ ...o, code: invited }));
-  if (fresh) toast(store.us(`¡Bienvenidos a ${store.get().city.name}!`, `¡Hola, ${store.get().city.name}!`));
+  if (fresh) toast(`¡Hola, ${store.get().world.name}!`);
 }
 
 start();

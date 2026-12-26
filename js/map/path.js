@@ -1,6 +1,6 @@
 // Shortest walk between two tiles: streets are quicker than grass, and houses and water are avoided.
-import { T } from './osm.js';
-const COST = { [T.ROAD]: 1, [T.PATH]: 1, [T.PLAZA]: 1, [T.BRIDGE]: 1, [T.GRASS]: 1.7, [T.PARK]: 1.6, [T.MEADOW]: 1.8, [T.SAND]: 1.6, [T.PITCH]: 1.8, [T.FARM]: 2.4, [T.FOREST]: 2.4, [T.BUILDING]: 14, [T.WATER]: 40 };
+import { T } from './tiles.js';
+const COST = { [T.ROAD]: 1, [T.PATH]: 1, [T.PLAZA]: 1, [T.BRIDGE]: 1, [T.GRASS]: 1.7, [T.PARK]: 1.6, [T.MEADOW]: 1.8, [T.SAND]: 1.6, [T.PITCH]: 1.8, [T.FARM]: 2.4, [T.FOREST]: 2.4, [T.CITY]: 1.1, [T.ROCK]: 2.6, [T.SNOW]: 2, [T.DUNE]: 1.8, [T.BUILDING]: 14, [T.WATER]: 40 };
 export const walkable = (c) => c !== T.BUILDING && c !== T.WATER;
 
 export function nearestWalkable(g, W, H, x, y) {

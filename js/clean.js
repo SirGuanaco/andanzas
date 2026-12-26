@@ -3,6 +3,9 @@
 import { PX_CHARS, PROPS } from './scene/props.js';
 import { WALLS, FLOORS, OUTS, SW, SH } from './scene/backdrops.js';
 import { VENUES } from './scene/venues.js';
+import { KINDS } from './plans/catalog.js';
+import { OK_ROW } from './map/tiles.js';
+import { GAME_PAL } from './pixel/palette.js';
 
 const HEX = /^#[0-9a-f]{6}$/i, ID = /^[a-z0-9]{3,24}$/i;
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -52,6 +55,16 @@ function cleanLook(l0) {
   for (const [k, v] of Object.entries(obj(l0)).slice(0, 24)) if (typeof v === 'string' && /^[a-z0-9]{2,14}$/i.test(k)) { if (HEX.test(v) || /^[a-zñ]{0,14}$/i.test(v)) out[k] = v; } else if (v === true && k === 'beard') out[k] = 'corta';
   return out.kind ? out : { kind: 'persona' };
 }
+const isObj = (v) => typeof v === 'string' && (v in PROPS || /^u:[a-z0-9]{3,24}$/i.test(v)), TILE = /^\d{1,3}_\d{1,3}$/;
+function cleanWorld(w0) {
+  const o = obj(w0), w = Math.round(num(o.w, 20, 200, 0)), h = Math.round(num(o.h, 20, 200, 0)); if (!w0 || !w || !h) return null;
+  const r = {}, d = {}, hm = obj(o.home);
+  for (let y = 0; y < h; y++) { const l = obj(o.r)[y]; r[y] = typeof l === 'string' && l.length === w && OK_ROW.test(l) ? l : '0'.repeat(w); }
+  for (const [k, v] of Object.entries(obj(o.d)).slice(0, 4000)) if (TILE.test(k) && isObj(v)) d[k] = v;
+  return { name: str(o.name, 24), w, h, r, d, home: { x: Math.round(num(hm.x, 2, w - 3, w >> 1)), y: Math.round(num(hm.y, 3, h - 3, h >> 1)) }, trails: o.trails !== false, createdAt: num(o.createdAt, 1, 9e12, Date.now()) };
+}
+const INKS = new Set('.' + PX_CHARS.slice(0, GAME_PAL.length));
+const cleanPaint = (x) => (TILE.test(x?.id) ? { id: x.id, t: Object.fromEntries(Object.entries(obj(x.t)).slice(0, 64).filter(([k, v]) => TILE.test(k) && typeof v === 'string' && v.length === 256 && [...v].every((c) => INKS.has(c)))) } : null);
 const perPerson = (o, f) => Object.fromEntries(Object.entries(obj(o)).filter(([k]) => /^[\w-]{3,40}$/.test(k)).slice(0, 2).map(([k, v]) => [k, f(v)]));
 
 // A pack of creations made with "Compartir" in the workshop.
@@ -67,14 +80,14 @@ export function cleanCopy(d0) {
   const vals = (v, max) => (Array.isArray(v) ? v : Object.values(obj(v))).slice(0, max).filter((x) => x && okId(x.id));
   if (!d.plans || !d.places) return null;
   const pair = Array.isArray(d.couple) ? d.couple.map((x) => str(obj(x).id, 40)) : [str(obj(d.couple).a, 40), str(obj(d.couple).b, 40)];
-  const places = vals(d.places, 4000).map((p) => ({ id: p.id, name: str(p.name, 60), address: str(p.address, 160), lat: num(p.lat, -90, 90, 0), lon: num(p.lon, -180, 180, 0), town: str(p.town, 60), country: str(p.country, 60), ...(p.venue in VENUES ? { venue: p.venue } : {}), ...(p.stage ? { stage: cleanStage(p.stage) } : {}), ...(p.seed ? { seed: Math.round(num(p.seed, 1, 99999, 1)) } : {}) }));
+  const places = vals(d.places, 4000).map((p) => ({ id: p.id, name: str(p.name, 60), ...(p.address ? { address: str(p.address, 160) } : {}), ...(Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { lat: num(p.lat, -90, 90, 0), lon: num(p.lon, -180, 180, 0) } : {}), ...(p.kind in KINDS ? { kind: p.kind } : {}), ...(p.label ? { label: str(p.label, 80) } : {}), ...(p.home === true ? { home: true } : {}), ...(Number.isFinite(p.wx) && Number.isFinite(p.wy) ? { wx: Math.round(num(p.wx, 0, 199)), wy: Math.round(num(p.wy, 0, 199)) } : {}), ...(p.venue in VENUES ? { venue: p.venue } : {}), ...(p.stage ? { stage: cleanStage(p.stage) } : {}), ...(p.seed ? { seed: Math.round(num(p.seed, 1, 99999, 1)) } : {}) }));
   const ids = new Set(places.map((p) => p.id));
   const plans = vals(d.plans, 8000).filter((p) => ids.has(p.placeId)).map((p) => ({
-    id: p.id, title: str(p.title, 80), placeId: p.placeId, date: date(p.date), moment: pick(p.moment, ['mañana', 'tarde', 'noche'], 'tarde'), weather: pick(p.weather, ['', 'lluvia', 'nieve'], ''), people: arr(p.people, 40).filter(okId), type: str(p.type, 16), ...(p.venue in VENUES ? { venue: p.venue } : {}), ...(okId(p.room) ? { room: p.room } : {}),
+    id: p.id, title: str(p.title, 80), placeId: p.placeId, date: date(p.date), moment: pick(p.moment, ['mañana', 'tarde', 'noche'], 'tarde'), weather: pick(p.weather, ['', 'lluvia', 'nieve'], ''), people: arr(p.people, 40).filter(okId), type: str(p.type, 16), ...(p.kind in KINDS ? { kind: p.kind } : {}), ...(p.venue in VENUES ? { venue: p.venue } : {}), ...(okId(p.room) ? { room: p.room } : {}),
     note: str(p.note, 2000), rating: Math.round(num(p.rating, 0, 5, 0)), ratings: perPerson(p.ratings, (v) => Math.round(num(v, 0, 5, 0))), says: perPerson(p.says, (v) => str(v, 200)), status: p.status === 'hecho' ? 'hecho' : 'pendiente', ...(p.mission ? { mission: true } : {}), createdAt: num(p.createdAt, 0, 9e12, Date.now()),
   }));
   return {
-    couple: pair, places, plans,
+    couple: pair, places, plans, world: cleanWorld(d.world), paint: arr(d.paint, 400).map(cleanPaint).filter(Boolean),
     people: vals(d.people, 400).filter((p) => p.rel !== 'pareja').map((p) => ({ id: p.id, name: str(p.name, 24), rel: pick(p.rel, ['amigos', 'familia', 'mascotas', 'otros'], 'otros'), look: cleanLook(p.look), createdAt: num(p.createdAt, 0, 9e12, Date.now()) })),
     stuff: vals(d.stuff, 400).map(cleanStuff).filter(Boolean),
     photos: vals(d.photos, 4000).map((x) => { const p = cleanPixels(x, 160); return p && okId(x.planId) ? { id: x.id, planId: x.planId, createdAt: num(x.createdAt, 0, 9e12, Date.now()), ...p } : null; }).filter(Boolean),
